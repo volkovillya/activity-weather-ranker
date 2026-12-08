@@ -1,8 +1,16 @@
 # Activity Weather Ranker
 
-A GraphQL service that takes a city or town and ranks the next 7 days for **skiing**, **surfing**, **outdoor sightseeing** and **indoor sightseeing**. Forecasts come from [Open-Meteo](https://open-meteo.com/), are stored in PostgreSQL and are refreshed on demand.
+A service that takes a city or town and ranks the next 7 days for **skiing**, **surfing**, **outdoor sightseeing** and **indoor sightseeing**. Forecasts come from [Open-Meteo](https://open-meteo.com/), are stored in PostgreSQL and are refreshed on demand.
 
-**Stack:** Node.js 24, TypeScript, Apollo Server 5 on Express, PostgreSQL 17 with Drizzle ORM, Zod, Jest, pino.
+One NestJS app serves the same ranking use case three ways, and a Next.js app sits in front of it:
+
+| Way in                                  | For                                              | Where                                             |
+| --------------------------------------- | ------------------------------------------------ | ------------------------------------------------- |
+| **GraphQL** (`/graphql`, public)        | the web app's rankings page, any API client      | [The API](#the-api)                               |
+| **MCP** (`/mcp` with an API key, stdio) | AI hosts: Claude Code, Claude Desktop, Inspector | [docs/MCP.md](docs/MCP.md)                        |
+| **Chat agent** (`POST /chat`, API key)  | the web app's chat page                          | [Web app and chat agent](#web-app-and-chat-agent) |
+
+**Stack:** Node.js 24, TypeScript, NestJS 12 (`@nestjs/graphql` with Apollo Server 5, `@nestjs/mcp`, `@nestjs/ai`), PostgreSQL 17 with Drizzle ORM, Zod, Jest, pino; Next.js 16 and React 19 for the web app.
 
 ## How the work was done
 
@@ -19,7 +27,27 @@ cp .env.example .env     # local settings; only DATABASE_URL is required
 docker compose up -d     # PostgreSQL 17 on localhost:5432
 npm ci
 npm run db:migrate       # applies the SQL migrations in drizzle/
-npm run dev              # NestJS app; GraphQL on http://localhost:4000/graphql (listens on 127.0.0.1 only)
+npm run dev              # NestJS app on http://localhost:4000 (listens on 127.0.0.1 only)
+```
+
+GraphQL is at http://localhost:4000/graphql. MCP over HTTP and the chat need two API keys in `.env` (each at least 32 characters), and saving favorites over MCP needs a signing key:
+
+```bash
+echo "USER_API_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+```bash
+echo "ADMIN_API_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+```bash
+echo "REQUEST_STATE_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+The web app runs alongside, on http://localhost:3000 (`web/.env.local` holds the API key the chat sends; see `web/.env.example`):
+
+```bash
+npm run dev:web
 ```
 
 Opening http://localhost:4000/graphql in a browser shows GraphiQL (Nest's default IDE outside production), where you can run this query:
@@ -93,12 +121,20 @@ npm run lint               # ESLint and Prettier
 npm run typecheck          # tsc --noEmit
 ```
 
-- Unit tests cover the scoring, ranking and availability rules, date handling, configuration and the Open-Meteo client.
+- Unit tests cover the scoring, ranking and availability rules, date handling, configuration, the Open-Meteo client, and the web app's GraphQL client and chat route.
+- Integration tests also cover MCP (in memory, over real HTTP with keys and roles, and the confirmation flow against Postgres) and the chat agent, with FakeModel and no real LLM.
 - Integration tests use a database named `ranker_test` on the same server: it is **dropped and recreated** at the start of every run, then migrated with the files in `drizzle/`.
 - No test calls Open-Meteo. The client is tested against real responses recorded in `test/fixtures/openmeteo/`.
 - A GitHub Actions workflow (`.github/workflows/ci.yml`) is set up to run all four commands on every push and pull request, with a PostgreSQL service container.
 
 After changing `src/db/schema.ts`, `npm run db:generate` writes a new migration.
+
+## Web app and chat agent
+
+- **Rankings** (`/`, `/?city=Biarritz`): a Server Component calls `/graphql` on the server, so the browser never talks to the API. The best day of each activity, a seven-day chart per activity and the reasons behind every score.
+- **Chat** (`/chat`): the page posts the conversation to its own route (`/api/chat`), which adds `CHAT_API_KEY` and forwards it to `POST /chat`. The key never reaches the browser, and the server keeps no conversation.
+- **The agent** (`src/agent/`) runs inside the Nest app with `@nestjs/ai`. It may call only the two read-only tools (`get_activity_rankings`, `get_best_days`), as in-process method calls (the same methods MCP serves, never through MCP), with at most 5 steps, a 30-second timeout and a token budget (`AI_MAX_TOKENS`).
+- **The model** is `AI_PROVIDER=fake` by default: a scripted FakeModel, no LLM. It reads a city from the message ("Biarritz", or "… in Biarritz"), calls the tool and summarizes the result, and every reply says it is simulated. `AI_PROVIDER=ollama` with `AI_MODEL` (e.g. `qwen3`) uses a local model through Ollama's OpenAI-compatible API.
 
 ## The API
 
@@ -150,7 +186,10 @@ The main ones are below; the full list, with reasons, is in [docs/DECISIONS.md](
 - Timeouts bound each step — every Open-Meteo request, database connection attempt and SQL statement — but there is no overall deadline for a request.
 - One out-of-range or non-numeric value rejects a whole Open-Meteo response; missing values (`null`) are accepted.
 - A high-severity advisory in a transitive dependency (`@graphql-tools/utils`, via Apollo Server) cannot be fixed within the versions Apollo supports; its exploit preconditions are not met by this service ([analysis](docs/DECISIONS.md#runtime-exception-graphql-toolsutils)).
-- Not production-ready: there is no deployment setup or metrics, and the endpoint is open (see Security notes).
+- Not production-ready: there is no deployment setup or metrics, GraphQL is open (see Security notes), and the servers listen on 127.0.0.1 only.
+- MCP and the chat use two shared API keys from the environment, one per role, not user accounts: everyone with the user key is the same user, and favorites belong to a role. There is no per-client rate limit.
+- Confirming a favorite over MCP HTTP needs a client on the 2026-07-28 protocol revision; over stdio both revisions work. A client could answer the confirmation itself; a confirmation that must come from a person needs a first-party UI.
+- The default chat model is a script, not an LLM: it understands a city name, not free text.
 
 ## Security notes
 
@@ -160,22 +199,31 @@ The main ones are below; the full list, with reasons, is in [docs/DECISIONS.md](
 - Error responses are designed not to reveal internals: unexpected errors return a generic message and are logged in full, and malformed HTTP requests get a JSON error instead of a stack trace. Tests cover these paths.
 - Query depth is bounded because no schema type refers back to itself, and query breadth because an operation may request one city, so one request costs at most three Open-Meteo calls. Request bodies are limited to 100 KB. Apollo's CSRF protection is on and operation batching is off.
 - Introspection and Apollo's landing page are enabled unless `NODE_ENV=production`.
-- The endpoint is unauthenticated and not rate-limited, and each new city costs upstream requests and stored rows. Concurrent upstream work per process is capped (see How it works); a per-client rate limit belongs in front of the service, for example at a gateway.
+- `/mcp` and `/chat` need `Authorization: Bearer <key>`: a missing or wrong key is a 401 before any MCP or agent code runs. Admin-only tools are refused to other roles on every call (403), whether or not they were listed. Keys are compared as SHA-256 digests in constant time and are never logged; the chat's key stays on the Next.js server.
+- GraphQL is unauthenticated and not rate-limited, and each new city costs upstream requests and stored rows. Concurrent upstream work per process is capped (see How it works); a per-client rate limit belongs in front of the service, for example at a gateway.
 
 ## Configuration
 
-| Variable                                                     | Default                 | Meaning                                                                                |
-| ------------------------------------------------------------ | ----------------------- | -------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                               | — (required)            | PostgreSQL connection string                                                           |
-| `PORT`                                                       | `4000`                  | HTTP port                                                                              |
-| `FORECAST_TTL_SECONDS`                                       | `3600`                  | How long stored weather is served before a refresh                                     |
-| `MARINE_RETRY_SECONDS`                                       | `300`                   | How soon a failed marine request is retried                                            |
-| `UPSTREAM_TIMEOUT_MS`                                        | `3000`                  | Timeout for each Open-Meteo request                                                    |
-| `UPSTREAM_MAX_CONCURRENT`                                    | `10`                    | Upstream operations at once per process; beyond it, requests fall back without waiting |
-| `DB_CONNECTION_TIMEOUT_MS`                                   | `5000`                  | Timeout for opening a database connection                                              |
-| `DB_STATEMENT_TIMEOUT_MS`                                    | `5000`                  | PostgreSQL `statement_timeout` for every query                                         |
-| `DB_POOL_MAX`                                                | `10`                    | Database connections per process; keep instances × this below `max_connections`        |
-| `GEOCODING_BASE_URL`, `FORECAST_BASE_URL`, `MARINE_BASE_URL` | Open-Meteo's public API | Upstream base URLs, e.g. to point tests or demos elsewhere                             |
+| Variable                                                     | Default                     | Meaning                                                                                   |
+| ------------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                               | — (required)                | PostgreSQL connection string                                                              |
+| `PORT`                                                       | `4000`                      | HTTP port                                                                                 |
+| `FORECAST_TTL_SECONDS`                                       | `3600`                      | How long stored weather is served before a refresh                                        |
+| `MARINE_RETRY_SECONDS`                                       | `300`                       | How soon a failed marine request is retried                                               |
+| `UPSTREAM_TIMEOUT_MS`                                        | `3000`                      | Timeout for each Open-Meteo request                                                       |
+| `UPSTREAM_MAX_CONCURRENT`                                    | `10`                        | Upstream operations at once per process; beyond it, requests fall back without waiting    |
+| `DB_CONNECTION_TIMEOUT_MS`                                   | `5000`                      | Timeout for opening a database connection                                                 |
+| `DB_STATEMENT_TIMEOUT_MS`                                    | `5000`                      | PostgreSQL `statement_timeout` for every query                                            |
+| `DB_POOL_MAX`                                                | `10`                        | Database connections per process; keep instances × this below `max_connections`           |
+| `GEOCODING_BASE_URL`, `FORECAST_BASE_URL`, `MARINE_BASE_URL` | Open-Meteo's public API     | Upstream base URLs, e.g. to point tests or demos elsewhere                                |
+| `USER_API_KEY`, `ADMIN_API_KEY`                              | — (unset)                   | Bearer keys for `/mcp` and `/chat`, at least 32 characters; without both, they answer 401 |
+| `MCP_API_KEY`                                                | — (unset)                   | The stdio MCP server's key: the admin key makes it admin, otherwise it is a user          |
+| `REQUEST_STATE_KEY`                                          | — (unset)                   | Signs MCP confirmation state; without it, saving favorites is refused                     |
+| `AI_PROVIDER`, `AI_MODEL`                                    | `fake`, —                   | The chat agent's model: `fake` (no LLM) or `ollama` with a model name                     |
+| `OLLAMA_BASE_URL`                                            | `http://127.0.0.1:11434/v1` | Ollama's OpenAI-compatible endpoint                                                       |
+| `AI_MAX_TOKENS`                                              | `20000`                     | Token budget of one chat request                                                          |
+
+The web app reads `API_URL` (default `http://127.0.0.1:4000`) and `CHAT_API_KEY` from `web/.env.local`.
 
 ## Project layout
 
@@ -185,15 +233,19 @@ src/
   domain/               scoring, availability, ranking and date logic (pure functions)
   openmeteo/client.ts   Open-Meteo requests and response validation
   db/                   Drizzle schema and connection pool
-  services/             ranking use case, location lookup, forecast caching and refresh, upstream limiter
+  services/             ranking use case, location lookup, forecast caching and refresh, upstream limiter,
+                        favorites, cache statistics
   graphql/              schema, resolver, validation rules, error handling
   app.module.ts         NestJS modules: shared providers and GraphQLModule (Apollo)
   app.ts                the Nest app: CORS, JSON body limit, body-error handler
-  mcp/                  MCP server: tools and the stdio entry point (see docs/MCP.md)
+  mcp/                  MCP server: tools, resources, prompt, stdio entry point (docs/MCP.md)
+  auth/                 API keys, roles, ApiKeyGuard and RolesGuard
+  agent/                the chat agent (@nestjs/ai), its model and POST /chat
   deps.ts               builds the services from configuration (shared by both entry points)
   tokens.ts             DI tokens of the shared providers
   main.ts               wiring and startup
 drizzle/                SQL migrations
+web/                    Next.js app: rankings page, chat page and its server-side chat route
 test/unit/              unit tests
 test/integration/       PostgreSQL-backed tests with a fake Open-Meteo
 docs/PLAN.md            implementation plan, as approved before coding
