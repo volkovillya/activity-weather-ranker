@@ -2,7 +2,7 @@
   "name": "activity-weather-ranker",
   "version": "0.1.0",
   "private": true,
-  "description": "GraphQL service that ranks the next 7 days for skiing, surfing and sightseeing using Open-Meteo forecasts.",
+  "description": "Ranks the next 7 days for skiing, surfing and sightseeing from Open-Meteo forecasts, over GraphQL, MCP and a chat agent.",
   "type": "commonjs",
   "engines": {
     "node": ">=24"

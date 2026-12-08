@@ -23,7 +23,7 @@ Each item states the question and the assumption taken until it is answered.
 - **Node 24, TypeScript in strict mode, CommonJS output.** ESM was considered; CommonJS avoids Jest/ESM configuration friction and costs nothing at this size. `noUncheckedIndexedAccess` is on because most data arrives as arrays from an upstream API.
 - **Jest with `@swc/jest`.** `ts-jest` type-checks while testing and is slower; type checking is a separate `npm run typecheck` step instead. Tests import from `@jest/globals`, so Jest's global types do not leak into application code.
 - **ESLint with type-aware rules**, because rules such as `no-floating-promises` catch real mistakes in concurrent code. Prettier owns formatting.
-- **Exact dependency versions**, so a reviewer installs what was tested.
+- **Exact dependency versions**, so every install gets what was tested.
 
 ### Configuration
 
@@ -34,7 +34,7 @@ Each item states the question and the assumption taken until it is answered.
 
 ### Storage
 
-- **PostgreSQL 17, run locally with Docker Compose.** SQLite was considered: no setup for a reviewer, but the refresh logic depends on concurrent writers and conditional upserts, which Postgres lets the tests exercise for real. The cost is that running the service and its integration tests needs Docker.
+- **PostgreSQL 17, run locally with Docker Compose.** SQLite was considered: it needs no setup, but the refresh logic depends on concurrent writers and conditional upserts, which Postgres lets the tests exercise for real. The cost is that running the service and its integration tests needs Docker.
 - **Three tables.** `locations` (keyed by Open-Meteo's stable geocoding id), `location_lookups` (normalised search text → location) and `daily_forecasts` (one row per location and local date). Raw weather is stored and scores are computed on read, so changing a scoring rule never requires a refetch.
 - **Typed columns rather than a JSON blob.** Only the values the scoring reads are stored, each in a nullable `double precision` column named with its unit. The database enforces the shape and returns numbers exactly as received; the cost is a migration whenever a new input is needed.
 - **Dates are `date` columns read as `'YYYY-MM-DD'` strings.** Mapping them to JavaScript `Date` objects would shift a day for time zones east of UTC.
@@ -86,17 +86,17 @@ Each item states the question and the assumption taken until it is answered.
 - **Concurrent requests share one refresh within a process** (single-flight), keyed by location _and_ week, so two requests either side of local midnight do not share a refresh meant for the other week. The entry is removed however the refresh ends, so a failure is never cached. Several instances can refresh the same week at once; that is wasteful, and the guarded upsert keeps the newest request's data. A cross-instance lock was not added.
 - **Rows are written in date order**, so overlapping upserts take row locks in the same order. This is intended to avoid deadlocks; it has not been load-tested. A deadlock that did occur would surface as an internal error and the next request would retry.
 
-### GraphQL API and HTTP (`src/graphql/`, `src/index.ts`)
+### GraphQL API and HTTP (`src/graphql/`, `src/app.ts`, `src/main.ts`)
 
 - **Apollo Server, schema-first.** The SDL in `schema.ts` is the contract, and a test compares it type by type and field by field with a reference copy. No type refers back to itself, so query depth is bounded without a depth-limit plugin.
 - **One thin resolver:** validate the input, resolve the location, load the week, rank the activities. The behaviour lives in the services and the domain, which are tested separately.
 - **Input:** `city` is trimmed and must be 1–100 characters, counted as Unicode characters rather than UTF-16 code units (100 emoji are accepted).
 - **Errors have fixed wording and a code.** `BAD_USER_INPUT`, `LOCATION_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`, or `INTERNAL_SERVER_ERROR` for anything else. Upstream URLs, HTTP statuses and response text go to the logs, never to the client. `formatError` keeps the message only for an allow-list of client-facing codes (ours plus Apollo's request errors, such as an unknown field); everything else becomes a generic internal error and is logged in full. Errors raised while resolving a query come back with HTTP 200 and an `errors` array; invalid GraphQL and malformed requests get HTTP 4xx.
 - **Unsupported operations are validation errors.** The API has queries only. graphql-js 16 rejects a `mutation` or `subscription` only while executing it, with an error that has no code, so it was masked and logged as an internal error. A small validation rule (graphql-js 17 adds an equivalent, `KnownOperationTypesRule`) now rejects them up front as `GRAPHQL_VALIDATION_FAILED`, HTTP 400. The schema is unchanged.
-- **HTTP through Apollo's official Express integration** (`@as-integrations/express5`, with `express` and `cors`). Apollo's `startStandaloneServer` was used first and replaced: errors raised before GraphQL runs — a malformed JSON body, an unsupported charset, an oversized body — went to a default error handler that, outside production, answered with an HTML page containing the stack trace and absolute file paths, with no hook to change that. One small error handler now answers those cases as JSON with fixed wording and logs them. A hand-written HTTP layer was rejected: CORS, preflight, body limits and connection draining are better left to well-established code. The standalone server's behaviour was kept: CORS for any origin, a 50 MB body limit, Apollo's CSRF protection and landing page, and draining connections on shutdown.
-- **The GraphQL server is created without HTTP** (`createGraphQLServer`) so tests can call it directly; `startHttpServer` serves it, and `index.ts` wires configuration, the database, the client and the services together and shuts down on SIGINT/SIGTERM.
+- **HTTP through Apollo's official Express integration** (`@as-integrations/express5`, with `express` and `cors`). Apollo's `startStandaloneServer` was used first and replaced: errors raised before GraphQL runs — a malformed JSON body, an unsupported charset, an oversized body — went to a default error handler that, outside production, answered with an HTML page containing the stack trace and absolute file paths, with no hook to change that. One small error handler now answers those cases as JSON with fixed wording and logs them. A hand-written HTTP layer was rejected: CORS, preflight, body limits and connection draining are better left to well-established code. The standalone server's behaviour was kept: CORS for any origin, a 50 MB body limit, Apollo's CSRF protection and landing page, and draining connections on shutdown. The server later moved into a single NestJS application (`@nestjs/graphql` with the Apollo driver, `src/app.ts`), which keeps the same JSON error handler.
+- **The GraphQL configuration is created without HTTP** (`createGraphQLServer`) so tests can execute operations directly. `src/deps.ts` builds the database, the client and the services from configuration; `src/main.ts` starts the Nest app and shuts down on SIGINT/SIGTERM.
 - **Structured logs with pino:** geocoding hits and calls, cache hits and misses, refreshes with their duration, upstream failures, rejected HTTP requests and masked internal errors.
-- **`npm run dev` runs `tsx watch src/index.ts`**; `tsx` is a development dependency only. There is no build or start script because deployment is out of scope. A local `.env` is loaded at startup when present.
+- **`npm run dev` runs `tsx watch src/main.ts`**; `tsx` is a development dependency only. `npm run build` compiles to `dist/`, which the stdio MCP server runs from; there is no deployment setup. A local `.env` is loaded at startup when present.
 
 ### Testing and CI
 
@@ -124,15 +124,15 @@ Each item states the question and the assumption taken until it is answered.
   4. A one-off runtime check (not part of CI), with the function wrapped in the module instance Apollo loads, ran the GraphQL integration tests of the time — including HTTP requests and `@defer`/`@stream` attempts — without a single call to it.
 - **Reconsider** when Apollo widens its supported range, or if the service ever consumes another GraphQL server or enables incremental delivery; the `@defer`/`@stream` test fails in the latter case.
 
-### Post-review hardening
+### Hardening against load and abuse
 
-These entries were added after the six implementation phases, following a review of how the finished service behaves under load and abuse. Each entry went in with its change.
+These entries came from a review of how the service behaves under load and abuse. Each entry went in with its change.
 
 - **One city per operation.**
   - **The risk.** Root query fields resolve concurrently, so one request carrying hundreds of aliased `activityRankings` fields could trigger hundreds of geocoding and forecast calls.
   - **The rule.** A validation rule rejects an operation that requests more than one city before anything runs (`GRAPHQL_VALIDATION_FAILED`, HTTP 400).
   - **How it counts.** It counts distinct response keys and follows fragment spreads and inline fragments. Fields under the same key are merged by GraphQL and resolved once. `@skip` and `@include` are ignored, so the count can only err high.
-  - **Why one.** With one city per request, any per-request limit at a gateway maps directly to upstream cost: at most three calls. A limit of five was considered; it would weaken every such limit five-fold for a use case the brief does not mention (assumption 9).
+  - **Why one.** With one city per request, any per-request limit at a gateway maps directly to upstream cost: at most three calls. A limit of five was considered; it would weaken every such limit five-fold for a use case no current client needs (assumption 9).
   - **Scope.** The rule covers `activityRankings` only. A data field added to `Query` later would need the same treatment.
 - **Request bodies are limited to 100 KB, Express's default.** This reverses the earlier choice to keep the standalone server's 50 MB limit (see "HTTP through Apollo's official Express integration" above).
   - **Why.** A query for this schema is a few kilobytes. A 50 MB body is buffered in memory and parsed synchronously, so a few such requests can block the event loop for every client. A large body was also the only way to fit thousands of aliases into one request.
@@ -140,7 +140,7 @@ These entries were added after the six implementation phases, following a review
 - **The connection pool size is configurable** (`DB_POOL_MAX`, default 10). The pool used node-postgres's implicit default of 10 connections per process. With several instances, instances × pool size must stay below Postgres's `max_connections` (100 by default), so the value is now explicit. A request that finds the pool full still waits at most `DB_CONNECTION_TIMEOUT_MS`.
 - **Upstream operations are bounded per process by fail-fast admission.**
   - **The problem.** Single-flight removes duplicate refreshes of one location and week, but nothing capped how many _different_ refreshes and geocodes ran at once. A burst of distinct cities, or a slow Open-Meteo, meant unbounded sockets, memory and upstream calls.
-  - **The limiter.** One limiter, created in `src/index.ts` and shared by both services, allows `UPSTREAM_MAX_CONCURRENT` operations at once (default 10, a judgment value).
+  - **The limiter.** One limiter, created in `src/deps.ts` and shared by both services, allows `UPSTREAM_MAX_CONCURRENT` operations at once (default 10, a judgment value).
   - **What counts as one operation.** A geocode is one operation. A refresh is also one, covering its weather and marine calls together. If each HTTP call took its own permit, a refused marine call would be stored as a marine failure and would discard good wave data.
   - **When the permit is taken.** A refresh takes its permit inside single-flight, so callers that join a running refresh take none. A search takes a permit only after its stored lookup misses.
   - **When it is released.** As soon as the upstream calls settle, in `finally`, through an idempotent release. The permit is not held during database writes.
@@ -151,7 +151,7 @@ These entries were added after the six implementation phases, following a review
     - with no complete stored week, the request fails with `UPSTREAM_UNAVAILABLE`.
   - **A refused search** is `UPSTREAM_UNAVAILABLE`, and nothing is stored.
   - **What it does not do.** It bounds concurrency within one process. It does not limit request rate, and it does not protect Open-Meteo's shared quota across instances: N instances allow N times the limit. That needs a rate limiter at a gateway, which remains out of scope.
-  - **The wiring.** `src/index.ts` has no tests, so the single shared instance is checked by review. A test proves that one limiter shared by both services makes geocoding and refreshes refuse each other.
+  - **The wiring.** `src/deps.ts` has no tests, so the single shared instance is checked by review. A test proves that one limiter shared by both services makes geocoding and refreshes refuse each other.
 
 ## Known limitations
 
@@ -161,13 +161,12 @@ These entries were added after the six implementation phases, following a review
 - **Ordering across instances trusts their clocks.** Two instances whose clocks disagree by more than the gap between their requests can order those refreshes the wrong way; both refreshes carry near-identical data.
 - **The seven rows of a week can come from different refreshes** — around local midnight, or when another instance writes between this request's write and its read. Each row is the newest stored, and `fetchedAt` reports the oldest. A snapshot id per refresh was not added.
 - **There is no end-to-end deadline for a request.** Each Open-Meteo request, connection attempt and SQL statement has its own timeout, so a request that makes several of them can take longer than any one timeout; while Open-Meteo is down, a request for an expired city waits for the upstream timeout before falling back.
-- **The endpoint is open:** no authentication or rate limiting, and each new city costs upstream requests and stored rows. Introspection and Apollo's landing page (which loads Apollo Sandbox from Apollo's CDN) are on unless `NODE_ENV=production`.
+- **The GraphQL endpoint is open:** no authentication or rate limiting, and each new city costs upstream requests and stored rows. Introspection and the GraphQL IDE are on unless `NODE_ENV=production`. (MCP and the chat agent require API keys.)
 
 ## Cut, with the reason
 
-- **Front end** — out of scope by the brief.
-- **Message broker, Kubernetes, infrastructure as code, cloud deployment** — one process and one database meet the brief.
-- **A production build, Dockerfile and deployment** — `npm run dev` is enough to run and review the service.
+- **Message broker, Kubernetes, infrastructure as code, cloud deployment** — one process and one database are enough for this service.
+- **Dockerfile and deployment** — the service runs locally.
 - **Explicit location picker** — free-text disambiguation covers the common case (assumption 3).
 - **Ski-resort lookup** — needs a second data source (assumption 5).
 - **Surf wind direction, tides, water temperature** — need coastline orientation and other data sources.
@@ -178,7 +177,7 @@ These entries were added after the six implementation phases, following a review
 - **A snapshot id per refresh, or the model-run time as the freshness signal** — neither changes what a user sees.
 - **Failure cooldown, circuit breaker, retries with backoff** — upstream timeouts already bound each call; more machinery is not justified at this scale.
 - **Negative caching of unknown cities** — a repeated typo costs one geocoding call each time.
-- **Cleanup of old forecast rows and unused locations** — storage growth is negligible for this exercise.
-- **Authentication and rate limiting** — the main operational risk of an open endpoint, recorded as a known limitation instead.
+- **Cleanup of old forecast rows and unused locations** — storage growth is negligible at this scale.
+- **Authentication and rate limiting for GraphQL** — the main operational risk of an open endpoint, recorded as a known limitation instead.
 - **Metrics and tracing** — structured logs are enough to see cache hits and upstream calls.
 - **GraphQL code generation and contract testing between services** — one query with one consumer; hand-written types are smaller.

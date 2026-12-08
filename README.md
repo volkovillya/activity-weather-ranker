@@ -12,11 +12,11 @@ One NestJS app serves the same ranking use case three ways, and a Next.js app si
 
 **Stack:** Node.js 24, TypeScript, NestJS 12 (`@nestjs/graphql` with Apollo Server 5, `@nestjs/mcp`, `@nestjs/ai`), PostgreSQL 17 with Drizzle ORM, Zod, Jest, pino; Next.js 16 and React 19 for the web app.
 
-## How the work was done
+## Documentation
 
-- **[docs/PLAN.md](docs/PLAN.md)**: the implementation plan as approved before any code was written.
-- **[docs/WORKLOG.md](docs/WORKLOG.md)**: how the work then went, including design reviews, changes of direction, defects found by tests and a later hardening pass, with links to the commits.
 - **[docs/DECISIONS.md](docs/DECISIONS.md)**: why it is built this way, covering alternatives, trade-offs, open product questions and what was left out.
+- **[docs/MCP.md](docs/MCP.md)**: the MCP server, how to connect Claude Code, Claude Desktop or MCP Inspector, and the Claude Code plugin.
+- **[CLAUDE.md](CLAUDE.md)**: instructions for AI coding agents working in this repository; [docs/CLAUDE.template.md](docs/CLAUDE.template.md) is a reusable version for other TypeScript projects.
 
 ## Quick start
 
@@ -174,7 +174,7 @@ GraphQL resolver ─► location service ─► forecast service ─► scoring 
 
 ## Assumptions
 
-The brief leaves several product questions open; each is listed with the assumption taken in [docs/DECISIONS.md](docs/DECISIONS.md#assumptions-and-open-product-questions). The ones that shape the results most: days are ranked within each activity, not across activities; days are local to the location and scored from daily aggregates; skiing and surfing are judged at the town's coordinates rather than at a ski resort or a particular beach; and all thresholds are judgment calls for a recreational user.
+Several product questions are still open; each is listed with the assumption taken in [docs/DECISIONS.md](docs/DECISIONS.md#assumptions-and-open-product-questions). The ones that shape the results most: days are ranked within each activity, not across activities; days are local to the location and scored from daily aggregates; skiing and surfing are judged at the town's coordinates rather than at a ski resort or a particular beach; and all thresholds are judgment calls for a recreational user.
 
 ## Limitations
 
@@ -248,9 +248,10 @@ drizzle/                SQL migrations
 web/                    Next.js app: rankings page, chat page and its server-side chat route
 test/unit/              unit tests
 test/integration/       PostgreSQL-backed tests with a fake Open-Meteo
-docs/PLAN.md            implementation plan, as approved before coding
-docs/WORKLOG.md         how the work went, with links to commits
+plugins/weather-ranker/ Claude Code plugin: the MCP server configuration and a compare-cities skill
+.claude-plugin/         marketplace listing the plugin (this repository is a plugin marketplace)
 docs/DECISIONS.md       decision log
+docs/MCP.md             MCP server and plugin setup
 ```
 
 ## Data
