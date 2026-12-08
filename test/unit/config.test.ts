@@ -132,6 +132,14 @@ describe('loadConfig', () => {
     );
   });
 
+  it('rejects an API key shorter than 32 characters without echoing it', () => {
+    const attempt = () => loadConfig({ DATABASE_URL, USER_API_KEY: 'short-secret' });
+    expect(attempt).toThrow(/USER_API_KEY must be at least 32 characters/);
+    expect(attempt).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('short-secret') }),
+    );
+  });
+
   it('never echoes values back in the error message', () => {
     const leaky = 'mysql://ranker:secret-password@localhost/ranker';
     expect(() => loadConfig({ DATABASE_URL: leaky })).toThrow(

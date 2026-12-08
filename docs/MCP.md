@@ -1,6 +1,31 @@
 # MCP server
 
-The same NestJS app serves the API to AI hosts over the [Model Context Protocol](https://modelcontextprotocol.io) (`@nestjs/mcp`, spec revision 2026-07-28, 2025 clients served too). This stage serves it over **stdio** only: the host starts the server as a child process and talks JSON-RPC over stdin/stdout. Logs go to stderr.
+The same NestJS app serves the API to AI hosts over the [Model Context Protocol](https://modelcontextprotocol.io) (`@nestjs/mcp`, spec revision 2026-07-28, 2025 clients served too), two ways:
+
+- **Streamable HTTP** at `http://localhost:4000/mcp`, next to `/graphql`. Stateless: each request is served on its own, so there is no session to share between instances. It needs an API key.
+- **stdio**: the host starts `dist/src/mcp/stdio.js` as a child process and talks JSON-RPC over stdin/stdout. Logs go to stderr.
+
+## Access
+
+| Role    | Over HTTP                              | Over stdio                                    | Can call                             |
+| ------- | -------------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `user`  | `Authorization: Bearer $USER_API_KEY`  | the default                                   | the weather tools, resources, prompt |
+| `admin` | `Authorization: Bearer $ADMIN_API_KEY` | `MCP_API_KEY` set to the admin key in its env | also `get_cache_stats`               |
+
+- No key, a wrong key or no `Bearer` scheme: **401** with `WWW-Authenticate: Bearer`, before any MCP code runs (`ApiKeyGuard` on the `/mcp` route). Without both keys configured, every request is 401.
+- A user is not shown `get_cache_stats`, and `RolesGuard` refuses it on every call anyway (403): hiding is convenience, the guard is the enforcement. Tool descriptions and annotations are not security.
+- Only `localhost` and `127.0.0.1` in the `Host` header, and only local pages as a browser `Origin` (403 otherwise). The server listens on 127.0.0.1.
+- Every call is logged once (`mcp.call`: primitive, role, transport, duration, outcome), without arguments or keys.
+
+Generate the keys into `.env` (each at least 32 characters):
+
+```bash
+echo "USER_API_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+```bash
+echo "ADMIN_API_KEY=$(openssl rand -hex 32)" >> .env
+```
 
 ## Tools
 
@@ -39,6 +64,12 @@ claude mcp add --transport stdio weather --env DATABASE_URL=postgres://ranker:ra
 
 Then `/mcp` in Claude Code shows `weather` as connected; ask, for example, "What is the best day to surf in Biarritz this week?". The host must run Node 24.
 
+Or over HTTP, with `npm run dev` running (the key is stored in Claude Code's local config):
+
+```bash
+claude mcp add --transport http weather-http http://localhost:4000/mcp --header "Authorization: Bearer $USER_API_KEY"
+```
+
 ## Claude Desktop
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json` and restart Claude Desktop:
@@ -67,6 +98,12 @@ DATABASE_URL=postgres://ranker:ranker@localhost:5432/ranker npx @modelcontextpro
 
 ```bash
 DATABASE_URL=postgres://ranker:ranker@localhost:5432/ranker npx @modelcontextprotocol/inspector@2.13.0 --cli node dist/src/mcp/stdio.js --method tools/call --tool-name get_best_days --tool-arg city=Biarritz --tool-arg activity=SURFING
+```
+
+Over HTTP, with `npm run dev` running and the keys from `.env` in the shell (`set -a; . ./.env; set +a`):
+
+```bash
+npx @modelcontextprotocol/inspector@2.13.0 --cli http://localhost:4000/mcp --transport http --method tools/list --header "Authorization: Bearer $ADMIN_API_KEY"
 ```
 
 Without `--cli`, the same command opens the web UI. Wrong data in the Inspector is a server bug; correct data there but a wrong tool choice in a host is a model/description issue.

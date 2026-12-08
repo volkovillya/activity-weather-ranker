@@ -19,7 +19,16 @@ async function main(): Promise<void> {
   const app = await createApp(deps);
 
   await app.listen(config.port, HOST);
-  logger.info({ url: `http://localhost:${config.port}/graphql` }, 'server.started');
+  logger.info(
+    {
+      graphql: `http://localhost:${config.port}/graphql`,
+      mcp: `http://localhost:${config.port}/mcp`,
+    },
+    'server.started',
+  );
+  if (!config.userApiKey || !config.adminApiKey) {
+    logger.warn({}, 'mcp.http.no_api_keys: set USER_API_KEY and ADMIN_API_KEY; /mcp answers 401');
+  }
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'server.stopping');

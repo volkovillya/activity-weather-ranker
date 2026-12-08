@@ -32,7 +32,7 @@ const daySchema = z.object({
  * `type: ["string", "null"]`: valid JSON Schema, but single-`type` dialects (e.g. the OpenAPI
  * subset some model providers use) reject it. Zod keeps a `z.literal(null)` branch separate.
  */
-const nullableString = () => z.union([z.string(), z.literal(null)]);
+export const nullableString = () => z.union([z.string(), z.literal(null)]);
 
 const locationSchema = z.object({
   name: z.string(),

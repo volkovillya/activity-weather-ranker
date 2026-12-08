@@ -47,6 +47,9 @@ beforeAll(async () => {
   app = await NestFactory.createApplicationContext(
     AppModule.register({
       logger: silentLogger,
+      // No HTTP guard runs for the in-memory client, so it has no role (see mcp-http.test.ts).
+      auth: { stdioRole: 'user' },
+      cacheStats: { getStats: () => Promise.reject(new Error('not used here')) },
       locationService: {
         resolveLocation: (query) => {
           if (query === 'Atlantis') return Promise.reject(new LocationNotFoundError(query));

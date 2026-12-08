@@ -15,6 +15,7 @@ import { ACTIVITIES } from '../../src/domain/types';
 import { createGraphQLServer } from '../../src/graphql/server';
 import { typeDefs } from '../../src/graphql/schema';
 import { createOpenMeteoClient } from '../../src/openmeteo/client';
+import { createCacheStats } from '../../src/services/cacheStats';
 import { createForecastService } from '../../src/services/forecastService';
 import { createUpstreamLimiter } from '../../src/services/limiter';
 import { createLocationService } from '../../src/services/locationService';
@@ -613,7 +614,12 @@ describe('named outcomes', () => {
 describe('HTTP', () => {
   /** Starts the real Nest app on a free local port; returns its GraphQL URL. */
   async function listen(deps: ReturnType<typeof setup>['deps']) {
-    const app = await createApp(deps);
+    // MCP over HTTP needs no keys here: these tests are about GraphQL.
+    const app = await createApp({
+      ...deps,
+      cacheStats: createCacheStats(db),
+      auth: { stdioRole: 'user' },
+    });
     await app.listen(0, '127.0.0.1');
     const { port } = app.getHttpServer().address() as AddressInfo;
     return { app, url: `http://127.0.0.1:${port}/graphql` };

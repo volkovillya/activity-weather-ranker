@@ -11,6 +11,9 @@ const positiveInt = nonNegativeInt.refine((n) => n > 0, 'must be greater than 0'
 
 const httpUrl = z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' });
 
+/** A shared secret: long enough that it cannot be guessed (e.g. `openssl rand -hex 32`). */
+const apiKey = z.string().min(32, 'must be at least 32 characters').optional();
+
 const EnvSchema = z.object({
   DATABASE_URL: z.url({
     protocol: /^postgres(ql)?$/,
@@ -30,6 +33,11 @@ const EnvSchema = z.object({
   GEOCODING_BASE_URL: httpUrl.default('https://geocoding-api.open-meteo.com'),
   FORECAST_BASE_URL: httpUrl.default('https://api.open-meteo.com'),
   MARINE_BASE_URL: httpUrl.default('https://marine-api.open-meteo.com'),
+  // API keys for MCP over HTTP. Without both, /mcp refuses every request.
+  USER_API_KEY: apiKey,
+  ADMIN_API_KEY: apiKey,
+  // The stdio server's key: the admin key makes it admin; anything else, or none, makes it a user.
+  MCP_API_KEY: z.string().optional(),
 });
 
 export interface Config {
@@ -51,6 +59,12 @@ export interface Config {
     forecastBaseUrl: string;
     marineBaseUrl: string;
   };
+  /** Bearer key for the `user` role on /mcp. */
+  userApiKey?: string;
+  /** Bearer key for the `admin` role on /mcp. */
+  adminApiKey?: string;
+  /** The key the stdio server runs with (from the host's environment). */
+  mcpApiKey?: string;
 }
 
 /**
@@ -83,5 +97,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       forecastBaseUrl: e.FORECAST_BASE_URL,
       marineBaseUrl: e.MARINE_BASE_URL,
     },
+    userApiKey: e.USER_API_KEY,
+    adminApiKey: e.ADMIN_API_KEY,
+    mcpApiKey: e.MCP_API_KEY,
   };
 }
