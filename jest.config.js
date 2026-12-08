@@ -19,7 +19,7 @@ module.exports = {
       // No network, no database: runs anywhere with `npm test`.
       displayName: 'unit',
       testEnvironment: 'node',
-      testMatch: ['<rootDir>/test/unit/**/*.test.ts'],
+      testMatch: ['<rootDir>/test/unit/**/*.test.ts', '<rootDir>/web/lib/**/*.test.ts'],
       transform: { '^.+\\.ts$': swc },
     },
     {

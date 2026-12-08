@@ -3,3 +3,6 @@ dist/
 coverage/
 .env
 *.log
+web/.next/
+web/next-env.d.ts
+*.tsbuildinfo
