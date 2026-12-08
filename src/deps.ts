@@ -32,6 +32,7 @@ export function createAppDeps(config: Config, logger: Logger) {
   const deps: AppDeps = {
     logger,
     cacheStats: createCacheStats(db),
+    ai: config.ai,
     auth: {
       ...keys,
       // The process that a host starts over stdio is trusted; its key only picks the role.

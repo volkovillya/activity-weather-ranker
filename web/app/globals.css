@@ -74,3 +74,50 @@ td {
 tr.best {
   background: #eaf7ee;
 }
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.message {
+  border-radius: 8px;
+  padding: 10px 12px;
+  max-width: 80%;
+}
+
+.message.user {
+  align-self: flex-end;
+  background: #dbeafe;
+}
+
+.message.assistant {
+  align-self: flex-start;
+  background: #fff;
+  border: 1px solid #d1d9e0;
+}
+
+.message .text {
+  white-space: pre-wrap;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  color: #59636e;
+}
+
+.simulated {
+  color: #9a6700;
+}
+
+.tool {
+  background: #f6f8fa;
+  border-radius: 4px;
+  padding: 1px 4px;
+}

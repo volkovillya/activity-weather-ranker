@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AgentFunction } from '@nestjs/ai';
 import { Tool } from '@nestjs/mcp';
 import type { ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -68,6 +69,24 @@ const bestDaysOutput = z.object({
   bestDays: z.array(daySchema).describe('Best first (by rank, then date); empty when unavailable.'),
 });
 
+// One schema per tool, shared by MCP (@Tool) and the chat agent (@AgentFunction).
+const rankingsInput = z.object({ city }).strict();
+const bestDaysInput = z
+  .object({
+    city,
+    activity,
+    limit: z.number().int().min(1).max(7).default(3).describe('How many days to return (1-7).'),
+  })
+  .strict();
+
+const RANKINGS_DESCRIPTION =
+  'Scores and ranks each of the next 7 days (in the location time zone) for skiing, surfing, ' +
+  'outdoor sightseeing and indoor sightseeing, with the reasons behind each score. Use it for ' +
+  'an overview of a whole week; prefer get_best_days when only the best days of one activity matter.';
+const BEST_DAYS_DESCRIPTION =
+  'The best days of the next 7 for one activity in a city, best first, with score, rank and ' +
+  'reasons. If the activity cannot be judged there (e.g. surfing inland), says why instead.';
+
 /** Hints for the host (e.g. whether to ask before calling). They are not a security boundary. */
 const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
@@ -80,8 +99,9 @@ const READ_ONLY: ToolAnnotations = {
 // ---------- Tools ----------
 
 /**
- * The MCP adapter over the shared ranking use case: the same `getRankings` that GraphQL calls.
- * `@Tool` only records metadata; `@nestjs/mcp` finds these methods at startup and registers them.
+ * Adapters over the shared ranking use case (the same `getRankings` that GraphQL calls), served
+ * twice: to MCP clients (`@Tool`) and to our own chat agent (`@AgentFunction`). The decorators
+ * only record metadata; `@nestjs/mcp` and `@nestjs/ai` find these methods at startup.
  */
 @Injectable()
 export class WeatherTools {
@@ -90,13 +110,15 @@ export class WeatherTools {
   @Tool({
     name: 'get_activity_rankings',
     title: 'Activity rankings for a city',
-    description:
-      'Scores and ranks each of the next 7 days (in the location time zone) for skiing, surfing, ' +
-      'outdoor sightseeing and indoor sightseeing, with the reasons behind each score. Use it for ' +
-      'an overview of a whole week; prefer get_best_days when only the best days of one activity matter.',
-    inputSchema: z.object({ city }).strict(),
+    description: RANKINGS_DESCRIPTION,
+    inputSchema: rankingsInput,
     outputSchema: rankingsOutput,
     annotations: READ_ONLY,
+  })
+  @AgentFunction({
+    name: 'get_activity_rankings',
+    description: RANKINGS_DESCRIPTION,
+    inputSchema: rankingsInput,
   })
   async getActivityRankings({ city }: { city: string }): Promise<z.infer<typeof rankingsOutput>> {
     const rankings = await this.rankings(city);
@@ -111,18 +133,15 @@ export class WeatherTools {
   @Tool({
     name: 'get_best_days',
     title: 'Best days for one activity',
-    description:
-      'The best days of the next 7 for one activity in a city, best first, with score, rank and ' +
-      'reasons. If the activity cannot be judged there (e.g. surfing inland), says why instead.',
-    inputSchema: z
-      .object({
-        city,
-        activity,
-        limit: z.number().int().min(1).max(7).default(3).describe('How many days to return (1-7).'),
-      })
-      .strict(),
+    description: BEST_DAYS_DESCRIPTION,
+    inputSchema: bestDaysInput,
     outputSchema: bestDaysOutput,
     annotations: READ_ONLY,
+  })
+  @AgentFunction({
+    name: 'get_best_days',
+    description: BEST_DAYS_DESCRIPTION,
+    inputSchema: bestDaysInput,
   })
   async getBestDays(args: {
     city: string;

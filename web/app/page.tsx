@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import {
   fetchRankings,
@@ -33,6 +34,9 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   return (
     <main>
       <h1>Activity Weather Ranker</h1>
+      <p className="note">
+        Rankings · <Link href="/chat">Chat</Link>
+      </p>
       <form method="get" className="search">
         <input
           name="city"

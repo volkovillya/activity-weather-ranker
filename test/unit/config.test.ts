@@ -20,7 +20,24 @@ describe('loadConfig', () => {
         forecastBaseUrl: 'https://api.open-meteo.com',
         marineBaseUrl: 'https://marine-api.open-meteo.com',
       },
+      ai: {
+        provider: 'fake',
+        ollamaBaseUrl: 'http://127.0.0.1:11434/v1',
+        maxTokens: 20_000,
+      },
     });
+  });
+
+  it('requires AI_MODEL for the ollama provider', () => {
+    expect(() => loadConfig({ DATABASE_URL, AI_PROVIDER: 'ollama' })).toThrow(
+      /AI_MODEL is required when AI_PROVIDER is ollama/,
+    );
+    expect(loadConfig({ DATABASE_URL, AI_PROVIDER: 'ollama', AI_MODEL: 'qwen3' }).ai).toMatchObject(
+      {
+        provider: 'ollama',
+        model: 'qwen3',
+      },
+    );
   });
 
   it('parses overrides as integers', () => {
