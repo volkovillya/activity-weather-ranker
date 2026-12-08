@@ -57,3 +57,20 @@ export const dailyForecasts = pgTable(
   },
   (table) => [primaryKey({ columns: [table.locationId, table.date] })],
 );
+
+/**
+ * Cities saved as favorites, through the MCP confirmation flow. The owner is the caller's role:
+ * this demo has two API keys, one per role, not user accounts.
+ */
+export const favoriteCities = pgTable(
+  'favorite_cities',
+  {
+    ownerRole: text('owner_role').notNull(),
+    locationId: integer('location_id')
+      .notNull()
+      .references(() => locations.id),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  // One row per owner and place: saving it again changes nothing (idempotent).
+  (table) => [primaryKey({ columns: [table.ownerRole, table.locationId] })],
+);

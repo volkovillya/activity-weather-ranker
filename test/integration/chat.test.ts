@@ -8,6 +8,7 @@ import { rankActivities } from '../../src/domain/rank';
 import { LocationNotFoundError } from '../../src/services/errors';
 import { silentLogger } from '../../src/services/logger';
 import { makeWeek } from '../unit/domain/makeDay';
+import { unusedFavorites } from './support/unused';
 
 /**
  * POST /chat end to end over HTTP, with no real LLM: FakeModel stands in for the model, and the
@@ -29,6 +30,7 @@ async function startApp(model?: FakeModel) {
     logger: silentLogger,
     auth: AUTH,
     cacheStats: { getStats },
+    favorites: unusedFavorites,
     chatModel: model,
     locationService: {
       resolveLocation: (query) =>

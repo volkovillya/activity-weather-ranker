@@ -12,6 +12,7 @@ import { AdminTools } from '../../src/mcp/admin.tools';
 import type { CacheStats } from '../../src/services/cacheStats';
 import { silentLogger } from '../../src/services/logger';
 import { makeWeek } from '../unit/domain/makeDay';
+import { unusedFavorites } from './support/unused';
 
 /**
  * MCP over real Streamable HTTP: the API-key guard on the /mcp route, the Host/Origin checks,
@@ -39,6 +40,7 @@ beforeAll(async () => {
     logger: silentLogger,
     auth: AUTH,
     cacheStats: { getStats: () => Promise.resolve(STATS) },
+    favorites: unusedFavorites,
     locationService: {
       resolveLocation: () =>
         Promise.resolve({
@@ -117,7 +119,12 @@ describe('roles', () => {
     const client = await connect(AUTH.userApiKey!);
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((t) => t.name).sort()).toEqual(['get_activity_rankings', 'get_best_days']);
+      expect(tools.map((t) => t.name).sort()).toEqual([
+        'get_activity_rankings',
+        'get_best_days',
+        'list_favorite_cities',
+        'save_favorite_city',
+      ]);
 
       const result = await client
         .callTool({ name: 'get_cache_stats', arguments: {} })

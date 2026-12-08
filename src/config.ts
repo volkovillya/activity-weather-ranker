@@ -39,6 +39,8 @@ const EnvSchema = z
     ADMIN_API_KEY: apiKey,
     // The stdio server's key: the admin key makes it admin; anything else, or none, makes it a user.
     MCP_API_KEY: z.string().optional(),
+    // Signs the state of an MCP confirmation round trip (saving a favorite city).
+    REQUEST_STATE_KEY: apiKey,
     // The chat agent's model: `fake` (FakeModel, no LLM) or `ollama` (a local model).
     AI_PROVIDER: z.enum(['fake', 'ollama']).default('fake'),
     // The model's name in Ollama, e.g. qwen3. Required with AI_PROVIDER=ollama.
@@ -77,6 +79,8 @@ export interface Config {
   adminApiKey?: string;
   /** The key the stdio server runs with (from the host's environment). */
   mcpApiKey?: string;
+  /** HMAC key for MCP confirmation state; without it, saving favorites is disabled. */
+  requestStateKey?: string;
   ai: {
     provider: 'fake' | 'ollama';
     model?: string;
@@ -118,6 +122,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     userApiKey: e.USER_API_KEY,
     adminApiKey: e.ADMIN_API_KEY,
     mcpApiKey: e.MCP_API_KEY,
+    requestStateKey: e.REQUEST_STATE_KEY,
     ai: {
       provider: e.AI_PROVIDER,
       model: e.AI_MODEL,

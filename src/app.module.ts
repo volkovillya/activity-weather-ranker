@@ -8,6 +8,7 @@ import { AgentModule } from './agent/agent.module';
 import { createChatModel, type AiConfig } from './agent/models';
 import type { AuthConfig } from './auth/roles';
 import type { CacheStatsService } from './services/cacheStats';
+import type { FavoritesService } from './services/favoritesService';
 import type { Logger } from './services/logger';
 import {
   createRankingService,
@@ -19,16 +20,21 @@ import {
   AUTH,
   CACHE_STATS,
   CHAT_MODEL,
+  FAVORITES,
   LOCATION_SERVICE,
   LOGGER,
   RANKING_SERVICE,
+  REQUEST_STATE_KEY,
 } from './tokens';
 
 /** What the app needs from outside: built in `main.ts`, or with fakes in tests. */
 export interface AppDeps extends RankingServiceDeps {
   logger: Logger;
   cacheStats: Pick<CacheStatsService, 'getStats'>;
+  favorites: Pick<FavoritesService, 'save' | 'list'>;
   auth: AuthConfig;
+  /** Signs MCP confirmation state; without it, the save tool refuses to run. */
+  requestStateKey?: string;
   /** The chat agent's model settings. Default: FakeModel (no LLM). */
   ai?: AiConfig;
   /** A model to use instead of the configured one (tests script their own FakeModel). */
@@ -60,6 +66,8 @@ export class AppModule {
             { provide: LOCATION_SERVICE, useValue: deps.locationService },
             { provide: CACHE_STATS, useValue: deps.cacheStats },
             { provide: AUTH, useValue: deps.auth },
+            { provide: FAVORITES, useValue: deps.favorites },
+            { provide: REQUEST_STATE_KEY, useValue: deps.requestStateKey ?? null },
             { provide: AI_CONFIG, useValue: deps.ai ?? DEFAULT_AI },
             {
               provide: CHAT_MODEL,
@@ -72,6 +80,8 @@ export class AppModule {
             LOCATION_SERVICE,
             CACHE_STATS,
             AUTH,
+            FAVORITES,
+            REQUEST_STATE_KEY,
             AI_CONFIG,
             CHAT_MODEL,
           ],

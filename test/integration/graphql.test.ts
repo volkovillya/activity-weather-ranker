@@ -16,6 +16,7 @@ import { createGraphQLServer } from '../../src/graphql/server';
 import { typeDefs } from '../../src/graphql/schema';
 import { createOpenMeteoClient } from '../../src/openmeteo/client';
 import { createCacheStats } from '../../src/services/cacheStats';
+import { createFavoritesService } from '../../src/services/favoritesService';
 import { createForecastService } from '../../src/services/forecastService';
 import { createUpstreamLimiter } from '../../src/services/limiter';
 import { createLocationService } from '../../src/services/locationService';
@@ -618,6 +619,7 @@ describe('HTTP', () => {
     const app = await createApp({
       ...deps,
       cacheStats: createCacheStats(db),
+      favorites: createFavoritesService(db),
       auth: { stdioRole: 'user' },
     });
     await app.listen(0, '127.0.0.1');

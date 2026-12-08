@@ -10,3 +10,5 @@ export const AUTH = Symbol('AUTH');
 export const CACHE_STATS = Symbol('CACHE_STATS');
 export const AI_CONFIG = Symbol('AI_CONFIG');
 export const CHAT_MODEL = Symbol('CHAT_MODEL');
+export const FAVORITES = Symbol('FAVORITES');
+export const REQUEST_STATE_KEY = Symbol('REQUEST_STATE_KEY');

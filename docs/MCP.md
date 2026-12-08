@@ -36,6 +36,15 @@ echo "ADMIN_API_KEY=$(openssl rand -hex 32)" >> .env
 
 Both call the shared `rankingService.getRankings` use case, are read-only, and validate their arguments strictly (unknown keys are rejected). Errors use the same wording as GraphQL.
 
+## Saving a favorite city (confirmation)
+
+`save_favorite_city({ city })` writes only after the user confirms, through MCP elicitation:
+
+1. First call: the city is resolved and the tool answers "input required" with a yes/no question (`Save Biarritz, New Aquitaine, France as a favorite city?`) and a signed `requestState` (HMAC with `REQUEST_STATE_KEY`, valid 2 minutes) that holds the role, the city and the resolved location. Nothing is written.
+2. The client asks the user and calls again with the answer and the state. Accept saves the location from the signed state (no second geocoding); decline or cancel saves nothing. Saving a city twice changes nothing (`alreadySaved: true`).
+
+The model cannot skip the question: the tool's arguments are strict, so `confirmed: true` is rejected, and the answer only comes from the client's elicitation response. A client could still fake that answer; a confirmation that must come from a person needs a first-party UI. Over HTTP this needs a client on the 2026-07-28 revision; over stdio both revisions work. `list_favorite_cities` reads them back. Favorites belong to a role (`user` or `admin`), since this demo has API keys, not user accounts.
+
 ## Resources and prompts
 
 | Primitive         | Name                           | What it gives                                                                                                       |

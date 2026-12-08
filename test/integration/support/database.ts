@@ -26,7 +26,7 @@ export function openTestDb(overrides: Partial<DbOptions> = {}) {
 }
 
 export async function truncateAll(db: Db): Promise<void> {
-  await db.execute(sql`TRUNCATE daily_forecasts, location_lookups, locations`);
+  await db.execute(sql`TRUNCATE favorite_cities, daily_forecasts, location_lookups, locations`);
 }
 
 export const WARSAW: StoredLocation = {

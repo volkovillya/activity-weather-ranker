@@ -10,6 +10,7 @@ import { weekendOf } from '../../src/mcp/weather.prompts';
 import { LocationNotFoundError, UpstreamUnavailableError } from '../../src/services/errors';
 import { silentLogger } from '../../src/services/logger';
 import { makeWeek } from '../unit/domain/makeDay';
+import { unusedFavorites } from './support/unused';
 
 /**
  * The MCP server through an in-memory client: real Nest wiring, real `@nestjs/mcp` and SDK
@@ -50,6 +51,7 @@ beforeAll(async () => {
       // No HTTP guard runs for the in-memory client, so it has no role (see mcp-http.test.ts).
       auth: { stdioRole: 'user' },
       cacheStats: { getStats: () => Promise.reject(new Error('not used here')) },
+      favorites: unusedFavorites,
       locationService: {
         resolveLocation: (query) => {
           if (query === 'Atlantis') return Promise.reject(new LocationNotFoundError(query));
@@ -84,7 +86,12 @@ const text = (result: Awaited<ReturnType<Client['callTool']>>) =>
 describe('tools/list', () => {
   it('advertises both tools with strict JSON Schemas and read-only hints', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_activity_rankings', 'get_best_days']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'get_activity_rankings',
+      'get_best_days',
+      'list_favorite_cities',
+      'save_favorite_city',
+    ]);
 
     const bestDays = tools.find((t) => t.name === 'get_best_days')!;
     expect(bestDays.inputSchema).toMatchObject({

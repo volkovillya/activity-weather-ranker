@@ -5,6 +5,7 @@ import { ApiKeyGuard } from '../auth/api-key.guard';
 import { callerRole, type AuthConfig } from '../auth/roles';
 import { AUTH } from '../tokens';
 import { ADMIN_TOOLS, AdminTools } from './admin.tools';
+import { FavoritesTools } from './favorites.tools';
 import { McpLoggingInterceptor } from './logging.interceptor';
 import { WeatherPrompts } from './weather.prompts';
 import { WeatherResources } from './weather.resources';
@@ -41,6 +42,7 @@ import { WeatherTools } from './weather.tools';
     WeatherResources,
     WeatherPrompts,
     AdminTools,
+    FavoritesTools,
     { provide: APP_INTERCEPTOR, useClass: McpLoggingInterceptor },
   ],
 })

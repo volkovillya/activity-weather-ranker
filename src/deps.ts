@@ -4,6 +4,7 @@ import type { Config } from './config';
 import { createDb } from './db/client';
 import { createOpenMeteoClient } from './openmeteo/client';
 import { createCacheStats } from './services/cacheStats';
+import { createFavoritesService } from './services/favoritesService';
 import { createForecastService } from './services/forecastService';
 import { createUpstreamLimiter } from './services/limiter';
 import { createLocationService } from './services/locationService';
@@ -32,6 +33,8 @@ export function createAppDeps(config: Config, logger: Logger) {
   const deps: AppDeps = {
     logger,
     cacheStats: createCacheStats(db),
+    favorites: createFavoritesService(db),
+    requestStateKey: config.requestStateKey,
     ai: config.ai,
     auth: {
       ...keys,
