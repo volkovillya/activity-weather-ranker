@@ -1,6 +1,7 @@
 import { ApolloServer } from '@apollo/server';
 import { GraphQLError, Kind, type SelectionSetNode, type ValidationRule } from 'graphql';
 import type { Logger } from '../services/logger';
+import { createRankingService, type RankingServiceDeps } from '../services/rankingService';
 import { createFormatError } from './errors';
 import { createResolvers, type ResolverDeps } from './resolvers';
 import { typeDefs } from './schema';
@@ -66,13 +67,24 @@ const limitCitiesPerOperation: ValidationRule = (context) => ({
   },
 });
 
-/** The GraphQL server, without HTTP: `http.ts` serves it, tests call `executeOperation`. */
-export function createGraphQLServer(deps: ResolverDeps & { logger: Logger }): ApolloServer {
-  return new ApolloServer({
+/**
+ * Everything that defines the API: schema, resolvers, validation rules and error masking.
+ * The Nest app (`GraphQLModule`) and `createGraphQLServer` both use it, so tests that call
+ * `executeOperation` exercise exactly the configuration served over HTTP.
+ */
+export function createGraphQLOptions(deps: ResolverDeps & { logger: Logger }) {
+  return {
     typeDefs,
     resolvers: createResolvers(deps),
     validationRules: [knownOperationTypes, limitCitiesPerOperation],
     formatError: createFormatError(deps.logger),
     includeStacktraceInErrorResponses: false,
-  });
+  };
+}
+
+/** The GraphQL server without HTTP, for tests that call `executeOperation`. */
+export function createGraphQLServer(deps: RankingServiceDeps & { logger: Logger }): ApolloServer {
+  return new ApolloServer(
+    createGraphQLOptions({ logger: deps.logger, rankingService: createRankingService(deps) }),
+  );
 }

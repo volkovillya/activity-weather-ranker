@@ -1,3 +1,8 @@
+/** The caller's input is invalid; the message is written for the client. Maps to BAD_USER_INPUT. */
+export class InvalidInputError extends Error {
+  override readonly name = 'InvalidInputError';
+}
+
 /** The geocoder answered and knows no such place. Maps to LOCATION_NOT_FOUND. */
 export class LocationNotFoundError extends Error {
   override readonly name = 'LocationNotFoundError';

@@ -2,7 +2,13 @@
 const swc = [
   '@swc/jest',
   {
-    jsc: { parser: { syntax: 'typescript' }, target: 'es2022' },
+    // Nest uses legacy (experimental) decorators. No decorator metadata, as with `tsx` in dev,
+    // so dependencies are always injected by explicit token.
+    jsc: {
+      parser: { syntax: 'typescript', decorators: true },
+      transform: { legacyDecorator: true },
+      target: 'es2022',
+    },
     module: { type: 'commonjs' },
   },
 ];

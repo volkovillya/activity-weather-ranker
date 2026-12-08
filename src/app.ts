@@ -1,11 +1,8 @@
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import type { ApolloServer } from '@apollo/server';
-import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
-import { expressMiddleware } from '@as-integrations/express5';
-import cors from 'cors';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import type { Logger } from '../services/logger';
+import { AppModule, type AppDeps } from './app.module';
+import type { Logger } from './services/logger';
 
 /**
  * Express's own default. A query for this schema is a few kilobytes; a larger limit only lets
@@ -14,27 +11,24 @@ import type { Logger } from '../services/logger';
 const BODY_LIMIT = '100kb';
 
 /**
- * Serves the GraphQL server over HTTP with Apollo's official Express integration: CORS for
- * every origin, a JSON body parser, then Apollo. `server.stop()` also drains and closes the
- * HTTP server.
+ * The Nest application, configured but not listening: `main.ts` listens, tests listen on port 0.
+ * GraphQL is served at `/graphql` by `GraphQLModule` (see `app.module.ts`).
+ *
+ * The middleware below runs before every route, in this order: CORS for every origin, a JSON
+ * body parser with a 100 KB limit, and the handler for body-parser errors. They are registered
+ * now, before `listen()` initialises the modules, so they come before Apollo's route.
  */
-export async function startHttpServer(
-  server: ApolloServer,
-  options: { port: number; logger: Logger },
-): Promise<{ url: string }> {
-  const app = express();
+export async function createApp(deps: AppDeps): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(deps), {
+    // Nest's default parsers (JSON and urlencoded) are replaced by the one parser below.
+    bodyParser: false,
+    // Nest's own startup log lines would be noise next to the pino events.
+    logger: ['error', 'warn'],
+  });
   app.disable('x-powered-by');
-  const httpServer = http.createServer(app);
-
-  server.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));
-  await server.start();
-
-  app.use(cors(), express.json({ limit: BODY_LIMIT }), expressMiddleware(server));
-  app.use(requestErrorHandler(options.logger));
-
-  await new Promise<void>((resolve) => httpServer.listen(options.port, resolve));
-  const { port } = httpServer.address() as AddressInfo;
-  return { url: `http://localhost:${port}/` };
+  app.enableCors();
+  app.use(express.json({ limit: BODY_LIMIT }), requestErrorHandler(deps.logger));
+  return app;
 }
 
 /**

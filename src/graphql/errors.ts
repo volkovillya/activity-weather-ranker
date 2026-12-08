@@ -1,6 +1,10 @@
 import { ApolloServerErrorCode, unwrapResolverError } from '@apollo/server/errors';
 import { GraphQLError, type GraphQLFormattedError } from 'graphql';
-import { LocationNotFoundError, UpstreamUnavailableError } from '../services/errors';
+import {
+  InvalidInputError,
+  LocationNotFoundError,
+  UpstreamUnavailableError,
+} from '../services/errors';
 import type { Logger } from '../services/logger';
 
 export const ErrorCode = {
@@ -34,6 +38,7 @@ export function badUserInput(message: string): GraphQLError {
  * `formatError`.
  */
 export function toClientError(error: unknown): unknown {
+  if (error instanceof InvalidInputError) return badUserInput(error.message);
   if (error instanceof LocationNotFoundError) {
     return new GraphQLError(`No location found for "${error.query}"`, {
       extensions: { code: ErrorCode.LOCATION_NOT_FOUND },

@@ -19,10 +19,10 @@ cp .env.example .env     # local settings; only DATABASE_URL is required
 docker compose up -d     # PostgreSQL 17 on localhost:5432
 npm ci
 npm run db:migrate       # applies the SQL migrations in drizzle/
-npm run dev              # GraphQL API on http://localhost:4000/
+npm run dev              # NestJS app; GraphQL on http://localhost:4000/graphql (listens on 127.0.0.1 only)
 ```
 
-Opening http://localhost:4000/ in a browser shows Apollo Sandbox (loaded from Apollo's CDN), where you can run this query:
+Opening http://localhost:4000/graphql in a browser shows GraphiQL (Nest's default IDE outside production), where you can run this query:
 
 ```graphql
 {
@@ -52,7 +52,7 @@ Opening http://localhost:4000/ in a browser shows Apollo Sandbox (loaded from Ap
 The same query from a terminal:
 
 ```bash
-curl -s http://localhost:4000/ -H 'content-type: application/json' --data '{"query":"{ activityRankings(city: \"Biarritz\") { location { name country timezone } fetchedAt stale activities { activity available unavailableReason days { date score rank reasons } } } }"}'
+curl -s http://localhost:4000/graphql -H 'content-type: application/json' --data '{"query":"{ activityRankings(city: \"Biarritz\") { location { name country timezone } fetchedAt stale activities { activity available unavailableReason days { date score rank reasons } } } }"}'
 ```
 
 An abbreviated response (values follow the live forecast, so they differ from run to run):
@@ -185,9 +185,11 @@ src/
   domain/               scoring, availability, ranking and date logic (pure functions)
   openmeteo/client.ts   Open-Meteo requests and response validation
   db/                   Drizzle schema and connection pool
-  services/             location lookup, forecast caching and refresh, upstream limiter
-  graphql/              schema, resolver, error handling, Express HTTP server
-  index.ts              wiring and startup
+  services/             ranking use case, location lookup, forecast caching and refresh, upstream limiter
+  graphql/              schema, resolver, validation rules, error handling
+  app.module.ts         NestJS modules: shared providers and GraphQLModule (Apollo)
+  app.ts                the Nest app: CORS, JSON body limit, body-error handler
+  main.ts               wiring and startup
 drizzle/                SQL migrations
 test/unit/              unit tests
 test/integration/       PostgreSQL-backed tests with a fake Open-Meteo

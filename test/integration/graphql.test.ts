@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from '@jest/globals';
 import {
@@ -8,9 +9,9 @@ import {
   isObjectType,
   isSpecifiedScalarType,
 } from 'graphql';
+import { createApp } from '../../src/app';
 import { addDays } from '../../src/domain/dates';
 import { ACTIVITIES } from '../../src/domain/types';
-import { startHttpServer } from '../../src/graphql/http';
 import { createGraphQLServer } from '../../src/graphql/server';
 import { typeDefs } from '../../src/graphql/schema';
 import { createOpenMeteoClient } from '../../src/openmeteo/client';
@@ -125,9 +126,9 @@ function setup(start = T0) {
     timeoutMs: 1000,
     fetch: fetchFn,
   });
-  // One limiter for both services, as in src/index.ts.
+  // One limiter for both services, as in src/main.ts.
   const limiter = createUpstreamLimiter(10);
-  const server = createGraphQLServer({
+  const deps = {
     logger: log.logger,
     locationService: createLocationService({ db, geocode: (q) => client.geocode(q), limiter }),
     forecastService: createForecastService({
@@ -138,7 +139,8 @@ function setup(start = T0) {
       marineRetrySeconds: 300,
       limiter,
     }),
-  });
+  };
+  const server = createGraphQLServer(deps);
 
   async function query(city: string, document = QUERY) {
     const response = await server.executeOperation({ query: document, variables: { city } });
@@ -151,7 +153,7 @@ function setup(start = T0) {
     };
   }
 
-  return { server, query, routes, calls, time, log };
+  return { deps, server, query, routes, calls, time, log };
 }
 
 const activity = (rankings: Rankings | undefined, name: string) =>
@@ -609,16 +611,24 @@ describe('named outcomes', () => {
 // ---------- Over real HTTP ----------
 
 describe('HTTP', () => {
-  /** Starts the real Express server on a free port and stops it (draining HTTP) afterwards. */
+  /** Starts the real Nest app on a free local port; returns its GraphQL URL. */
+  async function listen(deps: ReturnType<typeof setup>['deps']) {
+    const app = await createApp(deps);
+    await app.listen(0, '127.0.0.1');
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    return { app, url: `http://127.0.0.1:${port}/graphql` };
+  }
+
+  /** Runs against the real app and closes it (draining HTTP) afterwards. */
   async function withHttp(
     run: (url: string, log: ReturnType<typeof recordingLogger>) => Promise<void>,
   ) {
-    const { server, log } = setup();
-    const { url } = await startHttpServer(server, { port: 0, logger: log.logger });
+    const { deps, log } = setup();
+    const { app, url } = await listen(deps);
     try {
       await run(url, log);
     } finally {
-      await server.stop();
+      await app.close();
     }
   }
 
@@ -759,9 +769,8 @@ describe('HTTP', () => {
   });
 
   it('stops listening when the server is stopped', async () => {
-    const { server, log } = setup();
-    const { url } = await startHttpServer(server, { port: 0, logger: log.logger });
-    await server.stop();
+    const { app, url } = await listen(setup().deps);
+    await app.close();
 
     await expect(fetch(url)).rejects.toThrow();
   });
