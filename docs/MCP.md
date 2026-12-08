@@ -116,3 +116,17 @@ npx @modelcontextprotocol/inspector@2.13.0 --cli http://localhost:4000/mcp --tra
 ```
 
 Without `--cli`, the same command opens the web UI. Wrong data in the Inspector is a server bug; correct data there but a wrong tool choice in a host is a model/description issue.
+
+## Claude Code plugin
+
+`plugins/weather-ranker/` packages this server for Claude Code, together with a `compare-cities` skill that compares 2–5 cities for one activity using `get_best_days`. The repository root is a plugin marketplace (`.claude-plugin/marketplace.json`). The plugin asks for two values at install time: the path of a built checkout and the path of a Node 24 binary.
+
+```bash
+claude plugin marketplace add volkovillya/activity-weather-ranker
+```
+
+```bash
+claude plugin install weather-ranker@activity-weather-ranker --config repo_dir=/ABSOLUTE/PATH/activity-weather-ranker --config node_path=/ABSOLUTE/PATH/node
+```
+
+The server is then `plugin:weather-ranker:weather`; remove a manually added `weather` server first so it is not registered twice. Plugin `userConfig` needs a recent Claude Code release.
