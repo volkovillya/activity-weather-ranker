@@ -19,3 +19,7 @@ export class LocationNotFoundError extends Error {
 export class UpstreamUnavailableError extends Error {
   override readonly name = 'UpstreamUnavailableError';
 }
+
+/** What clients are told about an UpstreamUnavailableError, whatever its internal message. */
+export const UPSTREAM_UNAVAILABLE_MESSAGE =
+  'Weather data is temporarily unavailable. Please try again later.';

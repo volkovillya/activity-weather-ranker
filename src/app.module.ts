@@ -2,16 +2,14 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import { createGraphQLOptions } from './graphql/server';
+import { WeatherMcpModule } from './mcp/mcp.module';
 import type { Logger } from './services/logger';
 import {
   createRankingService,
   type RankingService,
   type RankingServiceDeps,
 } from './services/rankingService';
-
-/** DI tokens. The services are plain objects built by factories, not classes. */
-export const LOGGER = Symbol('LOGGER');
-export const RANKING_SERVICE = Symbol('RANKING_SERVICE');
+import { LOGGER, RANKING_SERVICE } from './tokens';
 
 /** What the app needs from outside: built in `main.ts`, or with fakes in tests. */
 export interface AppDeps extends RankingServiceDeps {
@@ -47,6 +45,7 @@ export class AppModule {
             autoTransformHttpErrors: false,
           }),
         }),
+        WeatherMcpModule,
       ],
     };
   }

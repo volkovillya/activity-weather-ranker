@@ -3,6 +3,7 @@ import { GraphQLError, type GraphQLFormattedError } from 'graphql';
 import {
   InvalidInputError,
   LocationNotFoundError,
+  UPSTREAM_UNAVAILABLE_MESSAGE,
   UpstreamUnavailableError,
 } from '../services/errors';
 import type { Logger } from '../services/logger';
@@ -45,7 +46,7 @@ export function toClientError(error: unknown): unknown {
     });
   }
   if (error instanceof UpstreamUnavailableError) {
-    return new GraphQLError('Weather data is temporarily unavailable. Please try again later.', {
+    return new GraphQLError(UPSTREAM_UNAVAILABLE_MESSAGE, {
       extensions: { code: ErrorCode.UPSTREAM_UNAVAILABLE },
     });
   }

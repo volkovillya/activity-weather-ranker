@@ -1,11 +1,7 @@
 import pino from 'pino';
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { createDb } from './db/client';
-import { createOpenMeteoClient } from './openmeteo/client';
-import { createForecastService } from './services/forecastService';
-import { createUpstreamLimiter } from './services/limiter';
-import { createLocationService } from './services/locationService';
+import { createAppDeps } from './deps';
 
 /** Local development server: listens on the loopback interface only. */
 const HOST = '127.0.0.1';
@@ -19,38 +15,8 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const logger = pino({ name: 'activity-weather-ranker' });
 
-  const { db, pool } = createDb({
-    databaseUrl: config.databaseUrl,
-    connectionTimeoutMs: config.dbConnectionTimeoutMs,
-    statementTimeoutMs: config.dbStatementTimeoutMs,
-    poolMax: config.dbPoolMax,
-  });
-  const openMeteo = createOpenMeteoClient({
-    ...config.openMeteo,
-    timeoutMs: config.upstreamTimeoutMs,
-  });
-
-  // One limiter for both services, so the limit covers all upstream operations in this process.
-  const upstreamLimiter = createUpstreamLimiter(config.upstreamMaxConcurrent);
-
-  const app = await createApp({
-    logger,
-    locationService: createLocationService({
-      db,
-      geocode: (query) => openMeteo.geocode(query),
-      limiter: upstreamLimiter,
-      logger,
-    }),
-    forecastService: createForecastService({
-      db,
-      client: openMeteo,
-      clock: () => new Date(),
-      forecastTtlSeconds: config.forecastTtlSeconds,
-      marineRetrySeconds: config.marineRetrySeconds,
-      limiter: upstreamLimiter,
-      logger,
-    }),
-  });
+  const { deps, pool } = createAppDeps(config, logger);
+  const app = await createApp(deps);
 
   await app.listen(config.port, HOST);
   logger.info({ url: `http://localhost:${config.port}/graphql` }, 'server.started');

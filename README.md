@@ -189,6 +189,9 @@ src/
   graphql/              schema, resolver, validation rules, error handling
   app.module.ts         NestJS modules: shared providers and GraphQLModule (Apollo)
   app.ts                the Nest app: CORS, JSON body limit, body-error handler
+  mcp/                  MCP server: tools and the stdio entry point (see docs/MCP.md)
+  deps.ts               builds the services from configuration (shared by both entry points)
+  tokens.ts             DI tokens of the shared providers
   main.ts               wiring and startup
 drizzle/                SQL migrations
 test/unit/              unit tests

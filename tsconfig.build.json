@@ -1,0 +1,6 @@
+{
+  // Compiles the server for hosts that run plain `node` (e.g. the MCP stdio server): src only.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "sourceMap": true },
+  "include": ["src"]
+}
