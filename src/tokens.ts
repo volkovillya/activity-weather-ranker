@@ -5,3 +5,4 @@
  */
 export const LOGGER = Symbol('LOGGER');
 export const RANKING_SERVICE = Symbol('RANKING_SERVICE');
+export const LOCATION_SERVICE = Symbol('LOCATION_SERVICE');

@@ -4,7 +4,7 @@ import { evaluateGates, roundScore, scoreActivity, type Measure } from './scoreA
 import type { ActivityScorer, DailyWeather } from './types';
 
 /** Indoor sightseeing is always possible, but getting there in a storm is not pleasant. */
-const travelGates: readonly Measure[] = [
+export const travelGates: readonly Measure[] = [
   {
     curve: [
       [60, 1],

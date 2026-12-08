@@ -3,7 +3,10 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { connectMcpClient } from '@nestjs/mcp/testing';
 import { AppModule } from '../../src/app.module';
+import { addDays, weekDates } from '../../src/domain/dates';
 import { rankActivities } from '../../src/domain/rank';
+import { surfingModel } from '../../src/domain/surfing';
+import { weekendOf } from '../../src/mcp/weather.prompts';
 import { LocationNotFoundError, UpstreamUnavailableError } from '../../src/services/errors';
 import { silentLogger } from '../../src/services/logger';
 import { makeWeek } from '../unit/domain/makeDay';
@@ -157,5 +160,86 @@ describe('tools/call', () => {
 
     expect(result.isError).toBe(true);
     expect(text(result)).toBe(message);
+  });
+});
+
+describe('resources', () => {
+  it('lists the activities resource and the scoring template', async () => {
+    const { resources } = await client.listResources();
+    expect(resources).toEqual([
+      expect.objectContaining({ uri: 'weather://activities', mimeType: 'application/json' }),
+    ]);
+
+    const { resourceTemplates } = await client.listResourceTemplates();
+    expect(resourceTemplates).toEqual([
+      expect.objectContaining({ uriTemplate: 'weather://scoring/{activity}' }),
+    ]);
+  });
+
+  /** Reads a resource and parses its JSON text. */
+  async function readJson(uri: string) {
+    const { contents } = await client.readResource({ uri });
+    return JSON.parse((contents[0] as { text: string }).text) as Record<string, unknown>;
+  }
+
+  it('describes scores and unavailable reasons from the API schema', async () => {
+    const guide = await readJson('weather://activities');
+
+    expect(guide).toMatchObject({
+      rank: '1 = best; equal scores share a rank.',
+      unavailableReasons: expect.arrayContaining([
+        { reason: 'NO_MARINE_DATA', meaning: expect.stringContaining('inland') },
+      ]),
+    });
+    expect(guide.activities).toHaveLength(4);
+  });
+
+  it("serves an activity's curves and weights exactly as the model scores with them", async () => {
+    const rules = (await readJson('weather://scoring/surfing')) as {
+      gates: { curve: unknown }[];
+      factors: { weight: number; curve: unknown; reading: string }[];
+    };
+
+    expect(rules.gates.map((g) => g.curve)).toEqual(surfingModel.gates.map((g) => g.curve));
+    expect(rules.factors.map((f) => [f.weight, f.curve])).toEqual(
+      surfingModel.factors.map((f) => [f.weight, f.curve]),
+    );
+    expect(rules.factors[0]!.reading).toBe('swell period 10 s');
+  });
+
+  it('answers an unknown activity with a not-found error', async () => {
+    await expect(client.readResource({ uri: 'weather://scoring/golf' })).rejects.toThrow(
+      'Resource not found: weather://scoring/golf',
+    );
+  });
+});
+
+describe('prompts', () => {
+  it('names the coming Saturday and Sunday in the city time zone', async () => {
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((p) => p.name)).toEqual(['weekend-plan']);
+
+    const { messages } = await client.getPrompt({
+      name: 'weekend-plan',
+      arguments: { city: 'Biarritz' },
+    });
+    const prompt = (messages[0]!.content as { text: string }).text;
+
+    const [first, second] = weekendOf(weekDates('Europe/Paris', new Date()));
+    expect(prompt).toContain('Biarritz, New Aquitaine, France');
+    expect(prompt).toContain(`Use only the days ${first} and ${second}`);
+    expect(prompt).toContain('get_activity_rankings');
+  });
+
+  it('picks today and the next Saturday when today is Sunday', () => {
+    // 2026-12-13 is a Sunday: the week runs to Saturday 2026-12-19.
+    const week = Array.from({ length: 7 }, (_, i) => addDays('2026-12-13', i));
+    expect(weekendOf(week)).toEqual(['2026-12-13', '2026-12-19']);
+  });
+
+  it('answers an unknown city with an error instead of a prompt', async () => {
+    await expect(
+      client.getPrompt({ name: 'weekend-plan', arguments: { city: 'Atlantis' } }),
+    ).rejects.toThrow(/No location found for "Atlantis"/);
   });
 });

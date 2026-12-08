@@ -1,22 +1,11 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Tool } from '@nestjs/mcp';
 import type { ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { ACTIVITIES, type Activity } from '../domain/types';
-import {
-  InvalidInputError,
-  LocationNotFoundError,
-  UPSTREAM_UNAVAILABLE_MESSAGE,
-  UpstreamUnavailableError,
-} from '../services/errors';
 import type { CityRankings, RankingService } from '../services/rankingService';
 import { RANKING_SERVICE } from '../tokens';
+import { withClientErrors } from './errors';
 
 // ---------- Schemas: Zod validates every call; its JSON Schema is what `tools/list` shows ----------
 
@@ -155,17 +144,8 @@ export class WeatherTools {
   }
 
   /** Known failures become tool errors with the same fixed wording as GraphQL; others stay masked. */
-  private async rankings(city: string): Promise<CityRankings> {
-    try {
-      return await this.rankingService.getRankings(city);
-    } catch (error) {
-      if (error instanceof InvalidInputError) throw new BadRequestException(error.message);
-      if (error instanceof LocationNotFoundError) throw new NotFoundException(error.message);
-      if (error instanceof UpstreamUnavailableError) {
-        throw new ServiceUnavailableException(UPSTREAM_UNAVAILABLE_MESSAGE);
-      }
-      throw error; // reported to the client as "Internal server error" and logged
-    }
+  private rankings(city: string): Promise<CityRankings> {
+    return withClientErrors(() => this.rankingService.getRankings(city));
   }
 }
 

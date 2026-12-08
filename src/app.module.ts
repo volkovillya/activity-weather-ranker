@@ -9,7 +9,7 @@ import {
   type RankingService,
   type RankingServiceDeps,
 } from './services/rankingService';
-import { LOGGER, RANKING_SERVICE } from './tokens';
+import { LOCATION_SERVICE, LOGGER, RANKING_SERVICE } from './tokens';
 
 /** What the app needs from outside: built in `main.ts`, or with fakes in tests. */
 export interface AppDeps extends RankingServiceDeps {
@@ -32,8 +32,9 @@ export class AppModule {
           providers: [
             { provide: LOGGER, useValue: deps.logger },
             { provide: RANKING_SERVICE, useFactory: () => createRankingService(deps) },
+            { provide: LOCATION_SERVICE, useValue: deps.locationService },
           ],
-          exports: [LOGGER, RANKING_SERVICE],
+          exports: [LOGGER, RANKING_SERVICE, LOCATION_SERVICE],
         },
         GraphQLModule.forRootAsync<ApolloDriverConfig>({
           driver: ApolloDriver,

@@ -11,6 +11,16 @@ The same NestJS app serves the API to AI hosts over the [Model Context Protocol]
 
 Both call the shared `rankingService.getRankings` use case, are read-only, and validate their arguments strictly (unknown keys are rejected). Errors use the same wording as GraphQL.
 
+## Resources and prompts
+
+| Primitive         | Name                           | What it gives                                                                                                       |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Resource          | `weather://activities`         | The activities, what a score and a rank mean, and the unavailable reasons (from the GraphQL schema's descriptions). |
+| Resource template | `weather://scoring/{activity}` | One activity's inputs, gates and weighted factors with their curves, read from the domain models.                   |
+| Prompt            | `weekend-plan` (`city`)        | Instructions to plan the coming Saturday and Sunday, with those dates worked out in the city's time zone.           |
+
+Tools are called by the model, resources are context the host or user attaches, and prompts are templates the user picks (in Claude Code: `/mcp__weather__weekend-plan Biarritz`). An unknown activity in the template URI is the protocol's resource-not-found error.
+
 ## Build and run
 
 The database must be running (`docker compose up -d`, `npm run db:migrate`). Hosts run the compiled server:

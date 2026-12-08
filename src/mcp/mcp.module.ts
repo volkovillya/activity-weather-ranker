@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { McpModule } from '@nestjs/mcp';
+import { WeatherPrompts } from './weather.prompts';
+import { WeatherResources } from './weather.resources';
 import { WeatherTools } from './weather.tools';
 
-/** The MCP server: its identity, and the providers whose decorated methods it serves. */
+/** The MCP server: its identity, and the providers whose tools, resources and prompts it serves. */
 @Module({
   imports: [
     McpModule.forRoot({
@@ -15,6 +17,6 @@ import { WeatherTools } from './weather.tools';
       path: false,
     }),
   ],
-  providers: [WeatherTools],
+  providers: [WeatherTools, WeatherResources, WeatherPrompts],
 })
 export class WeatherMcpModule {}
