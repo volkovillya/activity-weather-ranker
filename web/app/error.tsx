@@ -7,14 +7,14 @@
  */
 export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
   return (
-    <main>
-      <h1>Activity Weather Ranker</h1>
-      <p className="problem">
-        The rankings could not be loaded. Is the API running on http://localhost:4000?
-      </p>
-      <button type="button" onClick={() => retry()}>
-        Try again
-      </button>
+    <main className="page">
+      <section className="glass notice">
+        <h2>The forecast service is out of reach</h2>
+        <p>The rankings could not be loaded. Is the API running on http://localhost:4000?</p>
+        <button type="button" className="button" onClick={() => retry()}>
+          Try again
+        </button>
+      </section>
     </main>
   );
 }

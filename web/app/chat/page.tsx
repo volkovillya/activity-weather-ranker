@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SendIcon, SparkIcon, ToolIcon } from '../ui';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -22,6 +22,14 @@ interface ChatReply {
 /** The API accepts at most 10 messages, so only the latest ones are sent. */
 const HISTORY_LIMIT = 10;
 
+const SUGGESTIONS = ['Best surf day in Biarritz?', 'Best ski day in Zakopane?', 'Lisbon'];
+
+/** `get_activity_rankings({"city":"Biarritz"})` → `get_activity_rankings · Biarritz`. */
+function describeCall({ name, input }: { name: string; input: unknown }) {
+  const values = input && typeof input === 'object' ? Object.values(input) : [];
+  return values.length > 0 ? `${name} · ${values.join(', ')}` : name;
+}
+
 /**
  * A plain chat over JSON: the history lives in this page's state (a reload clears it) and is
  * sent whole with every question, so the server keeps no conversation.
@@ -31,10 +39,15 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
 
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    const text = input.trim();
+  // Keep the newest message in view.
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, pending]);
+
+  async function send(text: string) {
+    text = text.trim();
     if (!text || pending) return;
 
     const history = [...messages, { role: 'user' as const, content: text }];
@@ -69,51 +82,100 @@ export default function ChatPage() {
     }
   }
 
-  return (
-    <main>
-      <h1>Activity Weather Ranker</h1>
-      <p className="note">
-        <Link href="/">Rankings</Link> · Chat. Ask, for example, &ldquo;Best surf day in
-        Biarritz?&rdquo;
-      </p>
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void send(input);
+  }
 
-      <div className="chat">
-        {messages.map((message, i) => (
-          <div key={i} className={`message ${message.role}`}>
-            {message.role === 'assistant' && (
-              <div className="meta">
-                {message.simulated ? (
-                  <strong className="simulated">Simulated (FakeModel, no LLM)</strong>
-                ) : (
-                  <span>Model: {message.model}</span>
-                )}
-                {message.toolCalls?.map((call, j) => (
-                  <code key={j} className="tool">
-                    {call.name}({JSON.stringify(call.input)})
-                  </code>
+  return (
+    <main className="page chat-page">
+      <section className="hero compact">
+        <p className="eyebrow">
+          <SparkIcon /> An agent that calls the same tools as the MCP server
+        </p>
+        <h1>
+          Ask the <span className="gradient-text">weather agent</span>
+        </h1>
+      </section>
+
+      <section className="glass chat-panel">
+        <div className="chat-log" aria-live="polite">
+          {messages.length === 0 && (
+            <div className="chat-empty">
+              <div className="orb" aria-hidden="true" />
+              <p>Ask about a city — the agent looks up the real rankings before it answers.</p>
+              <div className="chips">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="chip"
+                    onClick={() => void send(suggestion)}
+                  >
+                    {suggestion}
+                  </button>
                 ))}
               </div>
-            )}
-            <div className="text">{message.content}</div>
-          </div>
-        ))}
-        {pending && <p className="note">Thinking…</p>}
-        {error && <p className="problem">{error}</p>}
-      </div>
+            </div>
+          )}
 
-      <form onSubmit={(event) => void send(event)} className="search">
-        <input
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask about a city"
-          aria-label="Message"
-          maxLength={2000}
-          disabled={pending}
-        />
-        <button type="submit" disabled={pending || input.trim() === ''}>
-          Send
-        </button>
-      </form>
+          {messages.map((message, i) => (
+            <div key={i} className={`bubble-row ${message.role}`}>
+              {message.role === 'assistant' && (
+                <span className="avatar" aria-hidden="true">
+                  <SparkIcon />
+                </span>
+              )}
+              <div className={`bubble ${message.role}`}>
+                {message.role === 'assistant' && (
+                  <div className="bubble-meta">
+                    {message.simulated ? (
+                      <span className="tag simulated">Simulated · FakeModel, no LLM</span>
+                    ) : (
+                      <span className="tag">{message.model}</span>
+                    )}
+                    {message.toolCalls?.map((call, j) => (
+                      <span key={j} className="tag tool">
+                        <ToolIcon /> {describeCall(call)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="bubble-text">{message.content}</div>
+              </div>
+            </div>
+          ))}
+
+          {pending && (
+            <div className="bubble-row assistant">
+              <span className="avatar" aria-hidden="true">
+                <SparkIcon />
+              </span>
+              <div className="bubble assistant typing" aria-label="Thinking">
+                <span />
+                <span />
+                <span />
+              </div>
+            </div>
+          )}
+          {error && <p className="chat-error">{error}</p>}
+          <div ref={end} />
+        </div>
+
+        <form onSubmit={submit} className="composer">
+          <input
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="Ask about a city…"
+            aria-label="Message"
+            maxLength={2000}
+            disabled={pending}
+          />
+          <button type="submit" aria-label="Send" disabled={pending || input.trim() === ''}>
+            <SendIcon />
+          </button>
+        </form>
+      </section>
     </main>
   );
 }

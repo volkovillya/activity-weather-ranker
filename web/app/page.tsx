@@ -1,28 +1,21 @@
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, type CSSProperties } from 'react';
+import { fetchRankings, type ActivityRanking, type DayScore, type Rankings } from '../lib/graphql';
 import {
-  fetchRankings,
-  type Activity,
-  type ActivityRanking,
-  type Rankings,
-  type UnavailableReason,
-} from '../lib/graphql';
+  ACTIVITY_META,
+  formatDay,
+  PinIcon,
+  ScoreRing,
+  scoreStyle,
+  SearchIcon,
+  SparkIcon,
+  UNAVAILABLE_TEXT,
+} from './ui';
 
 /** Server-only (no NEXT_PUBLIC_ prefix): the browser never talks to the API directly. */
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:4000';
 
-const ACTIVITY_LABELS: Record<Activity, string> = {
-  SKIING: 'Skiing',
-  SURFING: 'Surfing',
-  OUTDOOR_SIGHTSEEING: 'Outdoor sightseeing',
-  INDOOR_SIGHTSEEING: 'Indoor sightseeing',
-};
-
-const UNAVAILABLE_TEXT: Record<UnavailableReason, string> = {
-  NO_MARINE_DATA: 'No wave data for this place (it is probably inland).',
-  MARINE_TEMPORARILY_UNAVAILABLE: 'Wave data is temporarily unavailable. It is retried shortly.',
-  INCOMPLETE_DATA: 'Some weather data this activity needs is missing.',
-};
+const EXAMPLES = ['Biarritz', 'Zakopane', 'Chamonix', 'Lisbon', 'Reykjavík'];
 
 type SearchParams = Promise<{ city?: string | string[] }>;
 
@@ -32,27 +25,47 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const city = (Array.isArray(raw) ? raw[0] : raw) ?? '';
 
   return (
-    <main>
-      <h1>Activity Weather Ranker</h1>
-      <p className="note">
-        Rankings · <Link href="/chat">Chat</Link>
-      </p>
-      <form method="get" className="search">
-        <input
-          name="city"
-          defaultValue={city}
-          placeholder="City, e.g. Biarritz or Paris, Texas"
-          aria-label="City"
-          maxLength={100}
-        />
-        <button type="submit">Rank the week</button>
-      </form>
+    <main className="page">
+      <section className={`hero ${city ? 'compact' : ''}`}>
+        {!city && (
+          <p className="eyebrow">
+            <SparkIcon /> 7-day forecast · 4 activities · one score each day
+          </p>
+        )}
+        <h1>
+          Find the <span className="gradient-text">perfect day</span> <br />
+          for what you love
+        </h1>
+        {!city && (
+          <p className="lede">
+            Skiing, surfing or sightseeing: every day of the coming week scored from 0 to 100 from
+            the real forecast, with the reasons behind each score.
+          </p>
+        )}
+        <form method="get" className="searchbar" role="search">
+          <SearchIcon />
+          <input
+            name="city"
+            defaultValue={city}
+            placeholder="Search a city — Biarritz, Zakopane, Paris, Texas…"
+            aria-label="City"
+            maxLength={100}
+            autoComplete="off"
+          />
+          <button type="submit">Rank the week</button>
+        </form>
+        <div className="chips" aria-label="Examples">
+          {EXAMPLES.map((example) => (
+            <Link key={example} href={`/?city=${encodeURIComponent(example)}`} className="chip">
+              {example}
+            </Link>
+          ))}
+        </div>
+      </section>
 
-      {city === '' ? (
-        <p className="note">Enter a city to rank the next 7 days for four activities.</p>
-      ) : (
+      {city !== '' && (
         // A new key per city restarts the boundary, so every search shows the loading state.
-        <Suspense key={city} fallback={<p className="note">Loading the forecast for {city}…</p>}>
+        <Suspense key={city} fallback={<ResultsSkeleton city={city} />}>
           <Results city={city} />
         </Suspense>
       )}
@@ -67,24 +80,38 @@ async function Results({ city }: { city: string }) {
   switch (result.kind) {
     case 'not_found':
       return (
-        <p className="problem">
-          No place found for “{city}”. Try adding the country, e.g. “Paris, France”.
-        </p>
+        <Notice title={`We couldn't find “${city}”`}>
+          Try adding the country, for example “Paris, France” — or pick one of the cities above.
+        </Notice>
       );
     case 'bad_input':
-      return <p className="problem">{result.message}</p>;
+      return <Notice title="That search doesn't work">{result.message}</Notice>;
     case 'unavailable':
       return (
-        <p className="problem">Weather data is temporarily unavailable. Please try again soon.</p>
+        <Notice title="The forecast is taking a break">
+          Weather data is temporarily unavailable. Please try again in a minute.
+        </Notice>
       );
     case 'ok':
       return <RankingsView rankings={result.rankings} />;
   }
 }
 
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="glass notice">
+      <h2>{title}</h2>
+      <p>{children}</p>
+    </section>
+  );
+}
+
+/** The best day of an activity: lowest rank, then earliest date. */
+const bestDay = (days: DayScore[]) =>
+  [...days].sort((a, b) => a.rank - b.rank || a.date.localeCompare(b.date))[0]!;
+
 function RankingsView({ rankings }: { rankings: Rankings }) {
   const { location } = rankings;
-  const place = [location.name, location.admin1, location.country].filter(Boolean).join(', ');
   const fetched = new Date(rankings.fetchedAt).toLocaleString('en-GB', {
     timeZone: location.timezone,
     dateStyle: 'medium',
@@ -92,63 +119,164 @@ function RankingsView({ rankings }: { rankings: Rankings }) {
   });
 
   return (
-    <section>
-      <h2>{place}</h2>
-      <p className="note">
-        Forecast fetched {fetched} ({location.timezone}).
-        {rankings.stale && (
-          <strong className="stale"> Showing older stored data: the latest refresh failed.</strong>
-        )}
-      </p>
-      {rankings.activities.map((ranking) => (
-        <ActivityCard key={ranking.activity} ranking={ranking} />
+    <div className="results">
+      <header className="place">
+        <div>
+          <p className="place-kicker">
+            <PinIcon /> {[location.admin1, location.country].filter(Boolean).join(' · ')}
+          </p>
+          <h2>{location.name}</h2>
+        </div>
+        <div className="place-meta">
+          <span className="pill">Forecast {fetched}</span>
+          <span className="pill">{location.timezone}</span>
+          {rankings.stale && (
+            <span className="pill warn">Older data — the last refresh failed</span>
+          )}
+        </div>
+      </header>
+
+      <section aria-label="Best day for each activity" className="picks">
+        {rankings.activities.map((ranking, i) => (
+          <BestPick key={ranking.activity} ranking={ranking} index={i} />
+        ))}
+      </section>
+
+      {rankings.activities.map((ranking, i) => (
+        <WeekCard key={ranking.activity} ranking={ranking} index={i} />
       ))}
-    </section>
+    </div>
   );
 }
 
-function ActivityCard({ ranking }: { ranking: ActivityRanking }) {
+const accentStyle = (accent: string, index: number) =>
+  ({ '--accent': accent, '--delay': `${index * 80}ms` }) as CSSProperties;
+
+function BestPick({ ranking, index }: { ranking: ActivityRanking; index: number }) {
+  const meta = ACTIVITY_META[ranking.activity];
+  const best = ranking.available ? bestDay(ranking.days) : null;
+  const day = best ? formatDay(best.date) : null;
+
   return (
-    <article className="card">
-      <h3>{ACTIVITY_LABELS[ranking.activity]}</h3>
-      {ranking.available ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Day</th>
-              <th>Score</th>
-              <th>Rank</th>
-              <th>Why</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranking.days.map((day) => (
-              // Highlight the best day, unless every day scores 0 (all share rank 1).
-              <tr key={day.date} className={day.rank === 1 && day.score > 0 ? 'best' : undefined}>
-                <td>{formatDay(day.date)}</td>
-                <td className="score">{day.score}</td>
-                <td>#{day.rank}</td>
-                <td className="reasons">{day.reasons.join('; ')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <article
+      className={`glass pick ${best ? '' : 'muted'}`}
+      style={accentStyle(meta.accent, index)}
+    >
+      <div className="pick-head">
+        <span className="activity-icon">{meta.icon}</span>
+        <span className="pick-label">{meta.label}</span>
+      </div>
+      {best && day ? (
+        <div className="pick-body">
+          <ScoreRing score={best.score} />
+          {best.score > 0 ? (
+            <div>
+              <p className="pick-kicker">Best day</p>
+              <p className="pick-day">
+                {day.weekday} <span>{day.day}</span>
+              </p>
+            </div>
+          ) : (
+            <div>
+              <p className="pick-kicker">This week</p>
+              <p className="pick-day">No good day</p>
+            </div>
+          )}
+        </div>
       ) : (
-        <p className="problem">
-          Not available.{' '}
-          {ranking.unavailableReason ? UNAVAILABLE_TEXT[ranking.unavailableReason] : null}
+        <p className="pick-off">
+          {ranking.unavailableReason
+            ? UNAVAILABLE_TEXT[ranking.unavailableReason]
+            : 'Not available'}
         </p>
       )}
     </article>
   );
 }
 
-/** "2026-12-12" → "Sat 12 Dec". The date is already local to the place, so format it in UTC. */
-function formatDay(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
+function WeekCard({ ranking, index }: { ranking: ActivityRanking; index: number }) {
+  const meta = ACTIVITY_META[ranking.activity];
+  const best = ranking.available ? bestDay(ranking.days) : null;
+  // Highlight a winner only when there is one: a week of zeros all shares rank 1.
+  const winner = best && best.score > 0 ? best.date : null;
+
+  return (
+    <section className="glass week" style={accentStyle(meta.accent, index + 4)}>
+      <header className="week-head">
+        <span className="activity-icon">{meta.icon}</span>
+        <div>
+          <h3>{meta.label}</h3>
+          <p>{meta.tagline}</p>
+        </div>
+      </header>
+
+      {ranking.available ? (
+        <>
+          <ol className="bars">
+            {ranking.days.map((day) => {
+              const { weekday, day: date } = formatDay(day.date);
+              return (
+                <li
+                  key={day.date}
+                  className={day.date === winner ? 'best' : undefined}
+                  style={scoreStyle(day.score)}
+                  title={day.reasons.join('\n')}
+                >
+                  <span className="bar-score">{day.score}</span>
+                  <span className="bar-track">
+                    <span className="bar-fill" />
+                  </span>
+                  <span className="bar-day">{weekday}</span>
+                  <span className="bar-date">{date}</span>
+                  <span className="bar-rank">#{day.rank}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <details className="why">
+            <summary>Why these scores?</summary>
+            <ul>
+              {ranking.days.map((day) => {
+                const { weekday, day: date } = formatDay(day.date);
+                return (
+                  <li key={day.date}>
+                    <b>
+                      {weekday} {date}
+                    </b>{' '}
+                    <span className="score-tag" style={scoreStyle(day.score)}>
+                      {day.score}
+                    </span>
+                    <span className="reasons">{day.reasons.join(' · ')}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        </>
+      ) : (
+        <p className="week-off">
+          {ranking.unavailableReason
+            ? UNAVAILABLE_TEXT[ranking.unavailableReason]
+            : 'Not available.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What the page shows while the forecast loads: the shape of the results, shimmering. */
+function ResultsSkeleton({ city }: { city: string }) {
+  return (
+    <div className="results" aria-busy="true" aria-label={`Loading the forecast for ${city}`}>
+      <div className="skeleton title" />
+      <div className="picks">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="skeleton pick-skeleton" />
+        ))}
+      </div>
+      {[0, 1].map((i) => (
+        <div key={i} className="skeleton week-skeleton" />
+      ))}
+    </div>
+  );
 }
