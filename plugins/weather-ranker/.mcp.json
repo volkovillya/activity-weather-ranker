@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "weather": {
+      "command": "${user_config.node_path}",
+      "args": ["${user_config.repo_dir}/dist/src/mcp/stdio.js"],
+      "env": {
+        "DATABASE_URL": "${DATABASE_URL:-postgres://ranker:ranker@localhost:5432/ranker}"
+      }
+    }
+  }
+}

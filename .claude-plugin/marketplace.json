@@ -1,0 +1,17 @@
+{
+  "name": "activity-weather-ranker",
+  "owner": {
+    "name": "Illia Volkov"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for the activity-weather-ranker service."
+  },
+  "plugins": [
+    {
+      "name": "weather-ranker",
+      "source": "./plugins/weather-ranker",
+      "description": "Weather-based rankings of the next 7 days for skiing, surfing and sightseeing, through the project's MCP server.",
+      "version": "0.1.0"
+    }
+  ]
+}

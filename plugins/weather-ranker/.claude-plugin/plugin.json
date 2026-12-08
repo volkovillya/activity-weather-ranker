@@ -1,0 +1,22 @@
+{
+  "name": "weather-ranker",
+  "version": "0.1.0",
+  "description": "Weather-based rankings of the next 7 days for skiing, surfing and sightseeing, through the activity-weather-ranker MCP server.",
+  "author": {
+    "name": "Illia Volkov"
+  },
+  "userConfig": {
+    "repo_dir": {
+      "type": "directory",
+      "title": "activity-weather-ranker checkout",
+      "description": "The local clone of activity-weather-ranker, built with `npm run build`. The MCP server runs from its dist/ folder.",
+      "required": true
+    },
+    "node_path": {
+      "type": "file",
+      "title": "Node.js 24 executable",
+      "description": "Path to a Node.js 24 binary, e.g. the output of `nvm which 24`.",
+      "required": true
+    }
+  }
+}
